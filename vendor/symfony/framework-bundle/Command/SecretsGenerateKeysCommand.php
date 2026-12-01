@@ -45,13 +45,13 @@ final class SecretsGenerateKeysCommand extends Command
             ->setHelp(<<<'EOF'
                 The <info>%command.name%</info> command generates a new encryption key.
 
-                    <info>%command.invocation%</info>
+                    <info>%command.full_name%</info>
 
                 If encryption keys already exist, the command must be called with
                 the <info>--rotate</info> option in order to override those keys and re-encrypt
                 existing secrets.
 
-                    <info>%command.invocation% --rotate</info>
+                    <info>%command.full_name% --rotate</info>
                 EOF
             )
         ;

@@ -17,7 +17,6 @@ use Predis\Connection\Aggregate\RedisCluster;
 use Predis\Connection\Aggregate\ReplicationInterface;
 use Predis\Connection\Cluster\ClusterInterface as Predis2ClusterInterface;
 use Predis\Connection\Cluster\RedisCluster as Predis2RedisCluster;
-use Predis\Connection\NodeConnectionInterface;
 use Predis\Connection\Replication\ReplicationInterface as Predis2ReplicationInterface;
 use Predis\Response\ErrorInterface;
 use Predis\Response\Status;
@@ -28,7 +27,6 @@ use Symfony\Component\Cache\Exception\CacheException;
 use Symfony\Component\Cache\Exception\InvalidArgumentException;
 use Symfony\Component\Cache\Marshaller\DefaultMarshaller;
 use Symfony\Component\Cache\Marshaller\MarshallerInterface;
-use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * @author Aurimas Niekis <aurimas@niekis.lt>
@@ -221,7 +219,7 @@ trait RedisTrait
             $params['auth'] ??= $auth;
             $sentinelAuth = null;
         } elseif (!class_exists(\Predis\Client::class) && !class_exists(\RedisSentinel::class) && !class_exists(Sentinel::class)) {
-            throw new CacheException('Redis Sentinel support requires one of: "predis/predis", "ext-redis >= 6.1", "ext-relay".');
+            throw new CacheException('Redis Sentinel support requires one of: "predis/predis", "ext-redis >= 5.2", "ext-relay".');
         } else {
             $sentinelAuth = $params['auth'] ?? null;
             $params['auth'] = $auth ?? $params['auth'];
@@ -261,7 +259,7 @@ trait RedisTrait
         };
 
         if (isset($params['sentinel']) && !is_a($class, \Predis\Client::class, true) && !class_exists(\RedisSentinel::class) && !class_exists(Sentinel::class)) {
-            throw new CacheException(\sprintf('Cannot use Redis Sentinel: class "%s" does not extend "Predis\Client" and neither ext-redis >= 6.1 nor ext-relay have been found.', $class));
+            throw new CacheException(\sprintf('Cannot use Redis Sentinel: class "%s" does not extend "Predis\Client" and neither ext-redis >= 5.2 nor ext-relay have been found.', $class));
         }
 
         $isRedisExt = is_a($class, \Redis::class, true);
@@ -289,7 +287,7 @@ trait RedisTrait
                     }
 
                     try {
-                        if ($isRedisExt) {
+                        if ($isRedisExt && version_compare(phpversion('redis'), '6.0.0', '>=')) {
                             $options = [
                                 'host' => $host,
                                 'port' => $port,
@@ -350,7 +348,7 @@ trait RedisTrait
                         $redis->setOption($isRedisExt ? \Redis::OPT_TCP_KEEPALIVE : Relay::OPT_TCP_KEEPALIVE, $params['tcp_keepalive']);
                     }
 
-                    if (!$redis->select($params['dbindex'])) {
+                    if ((!\defined('Redis::SCAN_PREFIX') && null !== $params['auth'] && $isRedisExt && !$redis->auth($params['auth'])) || !$redis->select($params['dbindex'])) {
                         $e = preg_replace('/^ERR /', '', $redis->getLastError());
                         throw new InvalidArgumentException('Redis connection failed: '.$e.'.');
                     }
@@ -534,25 +532,6 @@ trait RedisTrait
         }
 
         return $redis;
-    }
-
-    /**
-     * @param bool $shutdown Whether the pool is being shut down
-     */
-    public function reset(/* bool $shutdown = false */): void
-    {
-        parent::reset(...\func_get_args());
-
-        if (!\func_num_args() || !func_get_arg(0)) {
-            return;
-        }
-
-        if ($this->redis instanceof ResetInterface) {
-            // a lazy connection reconnects when it is used again
-            $this->redis->reset();
-        } elseif ($this->redis instanceof \Predis\ClientInterface && ($connection = $this->redis->getConnection()) instanceof NodeConnectionInterface && !$connection->getParameters()->persistent) {
-            $connection->disconnect();
-        }
     }
 
     protected function doFetch(array $ids): iterable
@@ -760,9 +739,6 @@ trait RedisTrait
         return $failed;
     }
 
-    /**
-     * @param-immediately-invoked-callable $generator
-     */
     private function pipeline(\Closure $generator, ?object $redis = null): \Generator
     {
         $ids = [];

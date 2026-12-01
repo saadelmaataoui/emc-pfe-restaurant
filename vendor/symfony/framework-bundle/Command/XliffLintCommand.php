@@ -49,7 +49,7 @@ class XliffLintCommand extends BaseLintCommand
 
             Or find all files in a bundle:
 
-              <info>%command.invocation% @AcmeDemoBundle</info>
+              <info>php %command.full_name% @AcmeDemoBundle</info>
 
             EOF
         );

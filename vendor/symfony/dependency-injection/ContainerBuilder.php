@@ -22,22 +22,17 @@ use Symfony\Component\Config\Resource\GlobResource;
 use Symfony\Component\Config\Resource\ReflectionClassResource;
 use Symfony\Component\Config\Resource\ResourceInterface;
 use Symfony\Component\DependencyInjection\Argument\AbstractArgument;
-use Symfony\Component\DependencyInjection\Argument\EnvClosure;
-use Symfony\Component\DependencyInjection\Argument\EnvClosureArgument;
 use Symfony\Component\DependencyInjection\Argument\IteratorArgument;
 use Symfony\Component\DependencyInjection\Argument\LazyClosure;
-use Symfony\Component\DependencyInjection\Argument\LazyProxyArgument;
 use Symfony\Component\DependencyInjection\Argument\RewindableGenerator;
 use Symfony\Component\DependencyInjection\Argument\ServiceClosureArgument;
 use Symfony\Component\DependencyInjection\Argument\ServiceLocator;
 use Symfony\Component\DependencyInjection\Argument\ServiceLocatorArgument;
-use Symfony\Component\DependencyInjection\Argument\TaggedClassMapArgument;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\DependencyInjection\Compiler\Compiler;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\Compiler\PassConfig;
 use Symfony\Component\DependencyInjection\Compiler\ResolveEnvPlaceholdersPass;
-use Symfony\Component\DependencyInjection\Compiler\ResolveLazyProxyPass;
 use Symfony\Component\DependencyInjection\Exception\BadMethodCallException;
 use Symfony\Component\DependencyInjection\Exception\InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Exception\LogicException;
@@ -98,12 +93,6 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
      */
     private array $extensionConfigs = [];
 
-    /**
-     * @var array<string, list<int>> The rank of each extension config in the load order, negative when prepended
-     */
-    private array $extensionConfigRanks = [];
-    private int $lastExtensionConfigRank = 0;
-
     private Compiler $compiler;
     private bool $trackResources;
     private InstantiatorInterface $proxyInstantiator;
@@ -130,11 +119,6 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
     private array $envCounters = [];
 
     /**
-     * @var array<string, true> the env vars resolved to their value
-     */
-    private array $inlinedEnvVars = [];
-
-    /**
      * @var string[] the list of vendor directories
      */
     private array $vendors;
@@ -143,11 +127,6 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
      * @var array<string, bool> whether a path is in a vendor directory
      */
     private array $pathsInVendor = [];
-
-    /**
-     * @var array<string, string> the directory of each file checked by inVendors()
-     */
-    private array $fileDirs = [];
 
     /**
      * @var array<string, ChildDefinition>
@@ -226,6 +205,10 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
     public function registerExtension(ExtensionInterface $extension): void
     {
         $this->extensions[$extension->getAlias()] = $extension;
+
+        if (false !== $extension->getNamespace()) {
+            $this->extensionsByNs[$extension->getNamespace() ?? ''] = $extension;
+        }
     }
 
     /**
@@ -510,7 +493,6 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
         $namespace = $this->getExtension($extension)->getAlias();
 
         $this->extensionConfigs[$namespace][] = $values ?? [];
-        $this->extensionConfigRanks[$namespace][] = ++$this->lastExtensionConfigRank;
 
         return $this;
     }
@@ -717,10 +699,7 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
                 $this->extensionConfigs[$name] = [];
             }
 
-            foreach ($container->getExtensionConfig($name) as $config) {
-                $this->extensionConfigs[$name][] = $config;
-                $this->extensionConfigRanks[$name][] = ++$this->lastExtensionConfigRank;
-            }
+            $this->extensionConfigs[$name] = array_merge($this->extensionConfigs[$name], $container->getExtensionConfig($name));
         }
 
         if ($parameterBag instanceof EnvPlaceholderParameterBag && $otherBag instanceof EnvPlaceholderParameterBag) {
@@ -741,8 +720,6 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
             }
         }
 
-        $this->inlinedEnvVars += $container->inlinedEnvVars;
-
         foreach ($container->getAutoconfiguredInstanceof() as $interface => $childDefinition) {
             if (isset($this->autoconfiguredInstanceof[$interface])) {
                 throw new InvalidArgumentException(\sprintf('"%s" has already been autoconfigured and merge() does not support merging autoconfiguration for the same class/interface.', $interface));
@@ -760,12 +737,9 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
     }
 
     /**
-     * Returns the list of configs for the given extension.
+     * Returns the configuration array for the given extension.
      *
-     * An element is usually an array, but it can hold any value the configuration
-     * tree of the extension accepts at its root.
-     *
-     * @return list<mixed>
+     * @return array<array<string, mixed>>
      */
     public function getExtensionConfig(string $name): array
     {
@@ -788,51 +762,6 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
         }
 
         array_unshift($this->extensionConfigs[$name], $config);
-        $this->extensionConfigRanks[$name] ??= [];
-        array_unshift($this->extensionConfigRanks[$name], -++$this->lastExtensionConfigRank);
-    }
-
-    /**
-     * Replaces the list of configs of the given extension.
-     *
-     * An element is usually an array, but it can hold any value the configuration
-     * tree of the extension accepts at its root.
-     *
-     * The config at each index is considered loaded where the previous config at that index was.
-     *
-     * @param list<mixed> $configs
-     */
-    public function setExtensionConfig(string $name, array $configs): void
-    {
-        $this->extensionConfigs[$name] = array_values($configs);
-        $ranks = \array_slice($this->extensionConfigRanks[$name] ?? [], 0, \count($configs));
-
-        while (\count($ranks) < \count($configs)) {
-            $ranks[] = ++$this->lastExtensionConfigRank;
-        }
-
-        $this->extensionConfigRanks[$name] = $ranks;
-    }
-
-    /**
-     * Adds a config to the configs of an extension, at the place of a config of another extension in the load order.
-     *
-     * @internal
-     */
-    public function forwardExtensionConfig(string $from, int $index, string $to, mixed $config): void
-    {
-        $rank = $this->extensionConfigRanks[$from][$index] ?? ++$this->lastExtensionConfigRank;
-        $ranks = $this->extensionConfigRanks[$to] ?? [];
-        $i = \count($ranks);
-
-        while ($i && $ranks[$i - 1] > $rank) {
-            --$i;
-        }
-
-        $this->extensionConfigs[$to] ??= [];
-        array_splice($this->extensionConfigs[$to], $i, 0, [$config]);
-        array_splice($ranks, $i, 0, [$rank]);
-        $this->extensionConfigRanks[$to] = $ranks;
     }
 
     /**
@@ -902,7 +831,6 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
         }
 
         $this->extensionConfigs = [];
-        $this->extensionConfigRanks = [];
 
         if ($bag instanceof EnvPlaceholderParameterBag) {
             if ($resolveEnvPlaceholders) {
@@ -1337,10 +1265,6 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
             throw $e;
         }
 
-        if ($resetTags = $definition->getTag('container.tracked_for_reset')) {
-            $this->trackForReset($service, array_column($resetTags, 'method'));
-        }
-
         return $service;
     }
 
@@ -1364,10 +1288,6 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
         } elseif ($value instanceof ServiceClosureArgument) {
             $reference = $value->getValues()[0];
             $value = fn () => $this->resolveServices($reference);
-        } elseif ($value instanceof EnvClosureArgument) {
-            $expr = $value->getValue();
-            $envClosure = new EnvClosure(fn () => $this->resolveEnvPlaceholders($expr, true), $value->getDefault());
-            $value = $value->isStringable() ? $envClosure : $envClosure->__invoke(...);
         } elseif ($value instanceof IteratorArgument) {
             $value = new RewindableGenerator(function () use ($value, &$inlineServices) {
                 foreach ($value->getValues() as $k => $v) {
@@ -1403,8 +1323,6 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
 
                 return $count;
             });
-        } elseif ($value instanceof TaggedClassMapArgument) {
-            $value = $value->getValues();
         } elseif ($value instanceof ServiceLocatorArgument) {
             $refs = $types = [];
             foreach ($value->getValues() as $k => $v) {
@@ -1412,14 +1330,6 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
                 $types[$k] = $v instanceof TypedReference ? $v->getType() : '?';
             }
             $value = new ServiceLocator($this->resolveServices(...), $refs, $types);
-        } elseif ($value instanceof LazyProxyArgument) {
-            [$reference, $interfaces, $resolvedReference] = $value->getValues();
-
-            $value = null !== $resolvedReference
-                ? $this->doResolveServices($resolvedReference, $inlineServices, $isConstructorArgument)
-                : (($definition = ResolveLazyProxyPass::createProxyDefinition($this, $reference, $interfaces))
-                    ? $this->createService($definition->setShared(false), $inlineServices, $isConstructorArgument, '.lazy.'.$reference)
-                    : $this->doResolveServices($reference, $inlineServices, $isConstructorArgument));
         } elseif ($value instanceof Reference) {
             $value = $this->doGet((string) $value, $value->getInvalidBehavior(), $inlineServices, $isConstructorArgument);
         } elseif ($value instanceof Definition) {
@@ -1481,10 +1391,13 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
      *          }
      *      }
      *
+     * @param bool $throwOnAbstract
+     *
      * @return array<string, array> An array of tags with the tagged service as key, holding a list of attribute arrays
      */
-    public function findTaggedResourceIds(string $tagName, bool $throwOnAbstract = true): array
+    public function findTaggedResourceIds(string $tagName/* , bool $throwOnAbstract = true */): array
     {
+        $throwOnAbstract = \func_num_args() > 1 ? func_get_arg(1) : true;
         $this->usedTags[] = $tagName;
         $tags = [];
         foreach ($this->getDefinitions() as $id => $definition) {
@@ -1492,7 +1405,7 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
                 continue;
             }
             if (!$definition->hasTag('container.excluded')) {
-                throw new InvalidArgumentException(\sprintf('The resource "%s" tagged "%s" is missing the "container.excluded" tag; did you mean to use "resource_tags" instead of "tags"?', $id, $tagName));
+                throw new InvalidArgumentException(\sprintf('The resource "%s" tagged "%s" is missing the "container.excluded" tag.', $id, $tagName));
             }
             $class = $this->parameterBag->resolveValue($definition->getClass());
             if ($class && $throwOnAbstract && $definition->isAbstract() && ($r = $this->getReflectionClass($class, false)) && ($r->isAbstract() || $r->isInterface())) {
@@ -1571,10 +1484,9 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
      * for this argument allows filtering which attributes should be passed to the callable.
      *
      * @template T
-     * @template R of \ReflectionClass|\ReflectionMethod|\ReflectionProperty|\ReflectionParameter
      *
-     * @param class-string<T>                       $attributeClass
-     * @param callable(ChildDefinition, T, R): void $configurator
+     * @param class-string<T>                                $attributeClass
+     * @param callable(ChildDefinition, T, \Reflector): void $configurator
      */
     public function registerAttributeForAutoconfiguration(string $attributeClass, callable $configurator): void
     {
@@ -1588,11 +1500,13 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
      * using camel case: "foo.bar" or "foo_bar" creates an alias bound to
      * "$fooBar"-named arguments with $type as type-hint. Such arguments will
      * receive the service $id when autowiring is used.
+     *
+     * @param ?string $target
      */
-    public function registerAliasForArgument(string $id, string $type, ?string $name = null, ?string $target = null): Alias
+    public function registerAliasForArgument(string $id, string $type, ?string $name = null/* , ?string $target = null */): Alias
     {
         $parsedName = (new Target($name ??= $id))->getParsedName();
-        $target ??= $name;
+        $target = (\func_num_args() > 3 ? func_get_arg(3) : null) ?? $name;
 
         if (!preg_match('/^[a-zA-Z_\x7f-\xff]/', $parsedName)) {
             if ($id !== $name) {
@@ -1617,6 +1531,27 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
     public function getAutoconfiguredInstanceof(): array
     {
         return $this->autoconfiguredInstanceof;
+    }
+
+    /**
+     * @return array<class-string, callable>
+     *
+     * @deprecated Use {@see getAttributeAutoconfigurators()} instead
+     */
+    public function getAutoconfiguredAttributes(): array
+    {
+        trigger_deprecation('symfony/dependency-injection', '7.3', 'The "%s()" method is deprecated, use "getAttributeAutoconfigurators()" instead.', __METHOD__);
+
+        $autoconfiguredAttributes = [];
+        foreach ($this->autoconfiguredAttributes as $attribute => $configurators) {
+            if (\count($configurators) > 1) {
+                throw new LogicException(\sprintf('The "%s" attribute has %d configurators. Use "getAttributeAutoconfigurators()" to get all of them.', $attribute, \count($configurators)));
+            }
+
+            $autoconfiguredAttributes[$attribute] = $configurators[0];
+        }
+
+        return $autoconfiguredAttributes;
     }
 
     /**
@@ -1665,13 +1600,11 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
         $completed = false;
         preg_match_all('/env_[a-f0-9]{16}_\w+_[a-f0-9]{32}/Ui', $value, $matches);
         $usedPlaceholders = array_flip($matches[0]);
-        $replacements = [];
         foreach ($envPlaceholders as $env => $placeholders) {
             foreach ($placeholders as $placeholder) {
                 if (isset($usedPlaceholders[$placeholder])) {
                     if (true === $format) {
                         $resolved = $bag->escapeValue($this->getEnv($env));
-                        $this->inlinedEnvVars[$env] = true;
                     } else {
                         $resolved = \sprintf($format, $env);
                     }
@@ -1682,12 +1615,7 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
                         if (!\is_string($resolved) && !is_numeric($resolved)) {
                             throw new RuntimeException(\sprintf('A string value must be composed of strings and/or numbers, but found parameter "env(%s)" of type "%s" inside string value "%s".', $env, get_debug_type($resolved), $this->resolveEnvPlaceholders($value)));
                         }
-                        if (true === $format) {
-                            // an empty value can leave another placeholder alone in the string, which is then replaced by its raw value
-                            $value = str_ireplace($placeholder, $resolved, $value);
-                        } else {
-                            $replacements[strtolower($placeholder)] = (string) $resolved;
-                        }
+                        $value = str_ireplace($placeholder, $resolved, $value);
                     }
                     $usedEnvs[$env] = $env;
                     $this->envCounters[$env] = isset($this->envCounters[$env]) ? 1 + $this->envCounters[$env] : 1;
@@ -1697,10 +1625,6 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
                     }
                 }
             }
-        }
-
-        if ($replacements) {
-            $value = preg_replace_callback('/env_[a-f0-9]{16}_\w+_[a-f0-9]{32}/Ui', static fn ($m) => $replacements[strtolower($m[0])] ?? $m[0], $value);
         }
 
         return $value;
@@ -1723,18 +1647,6 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
         }
 
         return $this->envCounters;
-    }
-
-    /**
-     * Returns the env vars resolved to their value while building the container.
-     *
-     * @return string[]
-     *
-     * @internal
-     */
-    public function getInlinedEnvVars(): array
-    {
-        return array_keys($this->inlinedEnvVars);
     }
 
     /**
@@ -1822,12 +1734,8 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
 
         if (\is_array($value)) {
             foreach ($value as $v) {
-                foreach (self::getServiceConditionals($v) as $service) {
-                    $services[$service] = $service;
-                }
+                $services = array_unique(array_merge($services, self::getServiceConditionals($v)));
             }
-
-            return array_values($services);
         } elseif ($value instanceof Reference && ContainerInterface::IGNORE_ON_INVALID_REFERENCE === $value->getInvalidBehavior()) {
             $services[] = (string) $value;
         }
@@ -1846,12 +1754,8 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
 
         if (\is_array($value)) {
             foreach ($value as $v) {
-                foreach (self::getInitializedConditionals($v) as $service) {
-                    $services[$service] = $service;
-                }
+                $services = array_unique(array_merge($services, self::getInitializedConditionals($v)));
             }
-
-            return array_values($services);
         } elseif ($value instanceof Reference && ContainerInterface::IGNORE_ON_UNINITIALIZED_REFERENCE === $value->getInvalidBehavior()) {
             $services[] = (string) $value;
         }
@@ -1954,11 +1858,7 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
 
     private function inVendors(string $path): bool
     {
-        if (isset($this->fileDirs[$path])) {
-            $path = $this->fileDirs[$path];
-        } elseif (is_file($path)) {
-            $path = $this->fileDirs[$path] = \dirname($path);
-        }
+        $path = is_file($path) ? \dirname($path) : $path;
 
         if (isset($this->pathsInVendor[$path])) {
             return $this->pathsInVendor[$path];
@@ -1973,13 +1873,9 @@ class ContainerBuilder extends Container implements TaggedContainerInterface
 
         foreach ($this->vendors as $vendor) {
             if (\in_array($path[\strlen($vendor)] ?? '', ['/', \DIRECTORY_SEPARATOR], true) && str_starts_with($path, $vendor)) {
-                $installedJson = $vendor.\DIRECTORY_SEPARATOR.'composer'.\DIRECTORY_SEPARATOR.'installed.json';
-
-                if (!isset($this->resources[$installedJson])) {
-                    $this->pathsInVendor[$vendor.\DIRECTORY_SEPARATOR.'composer'] = false;
-                    $this->addResource(new FileResource($installedJson));
-                    $this->pathsInVendor[$vendor.\DIRECTORY_SEPARATOR.'composer'] = true;
-                }
+                $this->pathsInVendor[$vendor.\DIRECTORY_SEPARATOR.'composer'] = false;
+                $this->addResource(new FileResource($vendor.\DIRECTORY_SEPARATOR.'composer'.\DIRECTORY_SEPARATOR.'installed.json'));
+                $this->pathsInVendor[$vendor.\DIRECTORY_SEPARATOR.'composer'] = true;
 
                 return $this->pathsInVendor[$path] = true;
             }

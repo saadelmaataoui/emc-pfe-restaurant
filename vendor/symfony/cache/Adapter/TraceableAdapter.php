@@ -20,7 +20,6 @@ use Symfony\Component\Cache\ResettableInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\NamespacedPoolInterface;
 use Symfony\Contracts\Service\ResetInterface;
-use Symfony\Contracts\Service\ShutdownInterface;
 
 /**
  * An adapter that collects data about all cache calls.
@@ -41,8 +40,6 @@ class TraceableAdapter implements AdapterInterface, CacheInterface, NamespacedPo
     }
 
     /**
-     * @param-immediately-invoked-callable $callback
-     *
      * @throws BadMethodCallException When the item pool is not a CacheInterface
      */
     public function get(string $key, callable $callback, ?float $beta = null, ?array &$metadata = null): mixed
@@ -231,14 +228,9 @@ class TraceableAdapter implements AdapterInterface, CacheInterface, NamespacedPo
         }
     }
 
-    /**
-     * @param bool $shutdown Whether the pool is being shut down
-     */
-    public function reset(/* bool $shutdown = false */): void
+    public function reset(): void
     {
-        if ($this->pool instanceof ShutdownInterface) {
-            $this->pool->reset(...\func_get_args());
-        } elseif ($this->pool instanceof ResetInterface) {
+        if ($this->pool instanceof ResetInterface) {
             $this->pool->reset();
         }
 

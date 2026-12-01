@@ -47,7 +47,7 @@ final class SecretsRemoveCommand extends Command
             ->setHelp(<<<'EOF'
                 The <info>%command.name%</info> command removes a secret from the vault.
 
-                    <info>%command.invocation% <name></info>
+                    <info>%command.full_name% <name></info>
                 EOF
             )
         ;

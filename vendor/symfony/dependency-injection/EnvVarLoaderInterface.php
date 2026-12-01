@@ -12,7 +12,7 @@
 namespace Symfony\Component\DependencyInjection;
 
 /**
- * Provides more env vars, as key/value pairs, to be read with the %env()% syntax.
+ * EnvVarLoaderInterface objects return key/value pairs that are added to the list of available env vars.
  *
  * @author Nicolas Grekas <p@tchwork.com>
  */

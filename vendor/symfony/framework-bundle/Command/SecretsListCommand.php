@@ -14,7 +14,6 @@ namespace Symfony\Bundle\FrameworkBundle\Command;
 use Symfony\Bundle\FrameworkBundle\Secrets\AbstractVault;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Helper\CommandInvocation;
 use Symfony\Component\Console\Helper\Dumper;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -46,11 +45,11 @@ final class SecretsListCommand extends Command
             ->setHelp(<<<'EOF'
                 The <info>%command.name%</info> command list all stored secrets.
 
-                    <info>%command.invocation%</info>
+                    <info>%command.full_name%</info>
 
                 When the option <info>--reveal</info> is provided, the decrypted secrets are also displayed.
 
-                    <info>%command.invocation% --reveal</info>
+                    <info>%command.full_name% --reveal</info>
                 EOF
             )
         ;
@@ -63,7 +62,7 @@ final class SecretsListCommand extends Command
         $io->comment('Use <info>"%env(<name>)%"</info> to reference a secret in a config file.');
 
         if (!$reveal = $input->getOption('reveal')) {
-            $io->comment(\sprintf('To reveal the secrets run <info>%s --reveal</info>', CommandInvocation::formatEscaped($this)));
+            $io->comment(\sprintf('To reveal the secrets run <info>php %s %s --reveal</info>', $_SERVER['PHP_SELF'], $this->getName()));
         }
 
         $secrets = $this->vault->list($reveal);
@@ -95,7 +94,7 @@ final class SecretsListCommand extends Command
         (new SymfonyStyle($input, $output))
             ->table(['Secret', 'Value'] + (null !== $localSecrets ? [2 => 'Local Value'] : []), $rows);
 
-        $io->comment(\sprintf("Local values override secret values.\nUse <info>%s --local</info> to define them.", CommandInvocation::formatEscaped('secrets:set')));
+        $io->comment("Local values override secret values.\nUse <info>secrets:set --local</info> to define them.");
 
         return 0;
     }

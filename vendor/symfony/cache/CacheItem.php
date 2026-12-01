@@ -67,7 +67,7 @@ final class CacheItem implements ItemInterface
      */
     public function expiresAt(?\DateTimeInterface $expiration): static
     {
-        $this->expiry = null !== $expiration ? self::toTimestamp($expiration) : null;
+        $this->expiry = null !== $expiration ? (float) $expiration->format('U.u') : null;
 
         return $this;
     }
@@ -80,9 +80,9 @@ final class CacheItem implements ItemInterface
         if (null === $time) {
             $this->expiry = null;
         } elseif ($time instanceof \DateInterval) {
-            $this->expiry = $this->now() + self::toTimestamp(\DateTimeImmutable::createFromTimestamp(0)->add($time));
+            $this->expiry = ($this->clock?->now()->format('U.u') ?? microtime(true)) + \DateTimeImmutable::createFromFormat('U', 0)->add($time)->format('U.u');
         } elseif (\is_int($time)) {
-            $this->expiry = $time + $this->now();
+            $this->expiry = $time + ($this->clock?->now()->format('U.u') ?? microtime(true));
         } else {
             throw new InvalidArgumentException(\sprintf('Expiration date must be an integer, a DateInterval or null, "%s" given.', get_debug_type($time)));
         }
@@ -201,16 +201,6 @@ final class CacheItem implements ItemInterface
         $this->metadata['expiry'] += self::METADATA_EXPIRY_OFFSET;
 
         return true;
-    }
-
-    private function now(): float
-    {
-        return null !== $this->clock ? self::toTimestamp($this->clock->now()) : microtime(true);
-    }
-
-    private static function toTimestamp(\DateTimeInterface $date): float
-    {
-        return \PHP_INT_SIZE >= 8 ? $date->getTimestamp() + $date->getMicrosecond() / 1e6 : (float) $date->format('U.u');
     }
 }
 

@@ -12,7 +12,6 @@
 namespace Symfony\Component\DependencyInjection;
 
 use Psr\Cache\CacheItemPoolInterface;
-use Symfony\Component\ExpressionLanguage\ConstantFunctionProvider;
 use Symfony\Component\ExpressionLanguage\ExpressionLanguage as BaseExpressionLanguage;
 
 if (!class_exists(BaseExpressionLanguage::class)) {
@@ -34,12 +33,8 @@ class ExpressionLanguage extends BaseExpressionLanguage
             $providers = iterator_to_array($providers, false);
         }
 
-        // prepend the default providers to let users override them easily
+        // prepend the default provider to let users override it easily
         array_unshift($providers, new ExpressionLanguageProvider($serviceCompiler, $getEnv));
-
-        if (class_exists(ConstantFunctionProvider::class)) {
-            array_unshift($providers, new ConstantFunctionProvider(['*', '*::*']));
-        }
 
         parent::__construct($cache, $providers);
     }

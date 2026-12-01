@@ -119,34 +119,6 @@ abstract class NodeDefinition implements NodeParentInterface
     }
 
     /**
-     * Declares that the value of this node belongs to the configuration rooted at the given name.
-     *
-     * The value is not processed by this tree, and dumpers reference that
-     * configuration instead of describing the node.
-     *
-     * Only the direct children of a root node can be aliases.
-     *
-     * @return $this
-     */
-    public function aliasOf(string $alias): static
-    {
-        return $this->attribute('alias_of', $alias);
-    }
-
-    /**
-     * Declares that the value of this node is needed while the container is compiled, so that its env vars are resolved instead of passed as placeholders.
-     *
-     * Use it when the extension reads the value itself, for example to decide which services to register.
-     * The env vars are read once, so the container must be rebuilt when their value changes.
-     *
-     * @return $this
-     */
-    public function resolvesAtCompileTime(bool $resolvesAtCompileTime = true): static
-    {
-        return $this->attribute('resolves_at_compile_time', $resolvesAtCompileTime);
-    }
-
-    /**
      * Sets an attribute on the node.
      *
      * @return $this
@@ -207,7 +179,8 @@ abstract class NodeDefinition implements NodeParentInterface
     public function defaultValue(mixed $value): static
     {
         if ($this->required) {
-            throw new InvalidDefinitionException(\sprintf('The node "%s" cannot be required and have a default value.', $this->name));
+            // throw new InvalidDefinitionException(sprintf('The node "%s" cannot be required and have a default value.', $this->name));
+            trigger_deprecation('symfony/config', '7.4', 'Setting a default value to a required node is deprecated. Remove the default value from the node "%s" or make it optional.', $this->name);
         }
 
         $this->default = true;
@@ -224,7 +197,8 @@ abstract class NodeDefinition implements NodeParentInterface
     public function isRequired(): static
     {
         if ($this->default) {
-            throw new InvalidDefinitionException(\sprintf('The node "%s" cannot be required and have a default value.', $this->name));
+            // throw new InvalidDefinitionException(sprintf('The node "%s" cannot be required and have a default value.', $this->name));
+            trigger_deprecation('symfony/config', '7.4', 'Flagging a node with a default value as required is deprecated. Remove the default from node "%s" or make it optional.', $this->name);
         }
 
         $this->required = true;

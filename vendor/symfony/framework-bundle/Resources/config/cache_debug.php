@@ -11,7 +11,7 @@
 
 namespace Symfony\Component\DependencyInjection\Loader\Configurator;
 
-use Symfony\Component\Cache\CacheWarmer\CachePoolClearerCacheWarmer;
+use Symfony\Bundle\FrameworkBundle\CacheWarmer\CachePoolClearerCacheWarmer;
 
 return static function (ContainerConfigurator $container) {
     $container->services()

@@ -17,10 +17,8 @@ use Psr\Link\LinkInterface;
 use Symfony\Component\DependencyInjection\Exception\ServiceNotFoundException;
 use Symfony\Component\DependencyInjection\ParameterBag\ContainerBagInterface;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
-use Symfony\Component\Form\Flow\FormFlowBuilderInterface;
 use Symfony\Component\Form\Flow\FormFlowInterface;
 use Symfony\Component\Form\Flow\FormFlowTypeInterface;
-use Symfony\Component\Form\Flow\Type\FormFlowType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
@@ -53,7 +51,7 @@ use Symfony\Contracts\Service\ServiceSubscriberInterface;
 use Twig\Environment;
 
 /**
- * Provides the helpers from AbstractController as a standalone service.
+ * Provides the helpers from AbstractControler as a standalone service.
  *
  * Best used together with #[AutowireMethodOf] to remove any coupling.
  */
@@ -227,8 +225,13 @@ class ControllerHelper implements ServiceSubscriberInterface
      */
     public function denyAccessUnlessGranted(mixed $attribute, mixed $subject = null, string $message = 'Access Denied.'): void
     {
-        $accessDecision = $this->getAccessDecision($attribute, $subject);
-        $isGranted = $accessDecision->isGranted;
+        if (class_exists(AccessDecision::class)) {
+            $accessDecision = $this->getAccessDecision($attribute, $subject);
+            $isGranted = $accessDecision->isGranted;
+        } else {
+            $accessDecision = null;
+            $isGranted = $this->isGranted($attribute, $subject);
+        }
 
         if (!$isGranted) {
             $e = $this->createAccessDeniedException(3 > \func_num_args() && $accessDecision ? $accessDecision->getMessage() : $message);
@@ -358,14 +361,6 @@ class ControllerHelper implements ServiceSubscriberInterface
     }
 
     /**
-     * Creates and returns a form flow builder instance.
-     */
-    public function createFormFlowBuilder(mixed $data = null, array $options = []): FormFlowBuilderInterface
-    {
-        return $this->container->get('form.factory')->createBuilder(FormFlowType::class, $data, $options);
-    }
-
-    /**
      * Get a user from the Security Token Storage.
      *
      * @throws \LogicException If SecurityBundle is not available
@@ -403,7 +398,7 @@ class ControllerHelper implements ServiceSubscriberInterface
     /**
      * Adds a Link HTTP header to the current response.
      *
-     * @see https://www.rfc-editor.org/rfc/rfc8288.html
+     * @see https://tools.ietf.org/html/rfc5988
      */
     public function addLink(Request $request, LinkInterface $link): void
     {

@@ -11,17 +11,51 @@
 
 namespace Symfony\Bundle\FrameworkBundle\CacheWarmer;
 
-use Symfony\Component\Translation\CacheWarmer\TranslationsCacheWarmer as BaseTranslationsCacheWarmer;
+use Psr\Container\ContainerInterface;
+use Symfony\Component\HttpKernel\CacheWarmer\CacheWarmerInterface;
+use Symfony\Component\HttpKernel\CacheWarmer\WarmableInterface;
+use Symfony\Contracts\Service\ServiceSubscriberInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
-trigger_deprecation('symfony/framework-bundle', '8.2', 'The "%s" class is deprecated, use "%s" instead.', 'Symfony\Bundle\FrameworkBundle\CacheWarmer\TranslationsCacheWarmer', BaseTranslationsCacheWarmer::class);
+/**
+ * Generates the catalogues for translations.
+ *
+ * @author Xavier Leune <xavier.leune@gmail.com>
+ *
+ * @final since Symfony 7.1
+ */
+class TranslationsCacheWarmer implements CacheWarmerInterface, ServiceSubscriberInterface
+{
+    private TranslatorInterface $translator;
 
-class_exists(BaseTranslationsCacheWarmer::class);
-
-if (false) {
     /**
-     * @deprecated since Symfony 8.2, use Symfony\Component\Translation\CacheWarmer\TranslationsCacheWarmer instead
+     * As this cache warmer is optional, dependencies should be lazy-loaded, that's why a container should be injected.
      */
-    class TranslationsCacheWarmer
+    public function __construct(
+        private ContainerInterface $container,
+    ) {
+    }
+
+    public function warmUp(string $cacheDir, ?string $buildDir = null): array
     {
+        $this->translator ??= $this->container->get('translator');
+
+        if ($this->translator instanceof WarmableInterface) {
+            return $this->translator->warmUp($cacheDir, $buildDir);
+        }
+
+        return [];
+    }
+
+    public function isOptional(): bool
+    {
+        return true;
+    }
+
+    public static function getSubscribedServices(): array
+    {
+        return [
+            'translator' => TranslatorInterface::class,
+        ];
     }
 }

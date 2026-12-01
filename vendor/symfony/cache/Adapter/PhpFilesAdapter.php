@@ -36,14 +36,12 @@ class PhpFilesAdapter extends AbstractAdapter implements PruneableInterface
 
     private static int $startTime;
     private static array $valuesCache = [];
-    private static bool $checkOpcache;
 
     /**
      * @param bool $appendOnly Set to `true` to gain extra performance when the items stored in this pool never expire.
      *                         Doing so is encouraged because it fits perfectly OPcache's memory model.
      *
-     * @throws InvalidArgumentException When $namespace contains invalid characters, exceeds the adapter's max length
-     *                                  or when the resolved cache directory path is too long on Windows
+     * @throws CacheException if OPcache is not enabled
      */
     public function __construct(
         string $namespace = '',
@@ -57,12 +55,6 @@ class PhpFilesAdapter extends AbstractAdapter implements PruneableInterface
         $this->includeHandler = static function ($type, $msg, $file, $line) {
             throw new \ErrorException($msg, 0, $type, $file, $line);
         };
-        // Including a missing file is slow: files that OPcache doesn't hold are checked for existence first.
-        // Not when OPcache checks files on each include anyway, nor when it can't tell which files it holds.
-        self::$checkOpcache ??= self::isSupported()
-            && !\ini_get('opcache.restrict_api')
-            && !filter_var(\ini_get('opcache.file_cache_only'), \FILTER_VALIDATE_BOOL)
-            && (!filter_var(\ini_get('opcache.validate_timestamps'), \FILTER_VALIDATE_BOOL) || \ini_get('opcache.revalidate_freq'));
     }
 
     public static function isSupported(): bool
@@ -149,9 +141,6 @@ class PhpFilesAdapter extends AbstractAdapter implements PruneableInterface
 
                         if (isset(self::$valuesCache[$file])) {
                             [$expiresAt, $this->values[$id]] = self::$valuesCache[$file];
-                        } elseif (self::$checkOpcache && !opcache_is_script_cached($file) && !is_file($file)) {
-                            unset($missingIds[$k]);
-                            continue;
                         } elseif (\is_array($expiresAt = include $file)) {
                             if ($this->appendOnly) {
                                 self::$valuesCache[$file] = $expiresAt;
@@ -191,8 +180,6 @@ class PhpFilesAdapter extends AbstractAdapter implements PruneableInterface
 
             if (isset(self::$valuesCache[$file])) {
                 [$expiresAt, $value] = self::$valuesCache[$file];
-            } elseif (self::$checkOpcache && !opcache_is_script_cached($file) && !is_file($file)) {
-                return false;
             } elseif (\is_array($expiresAt = include $file)) {
                 if ($this->appendOnly) {
                     self::$valuesCache[$file] = $expiresAt;

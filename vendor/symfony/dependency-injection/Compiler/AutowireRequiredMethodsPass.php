@@ -36,7 +36,6 @@ class AutowireRequiredMethodsPass extends AbstractRecursivePass
 
         $alreadyCalledMethods = [];
         $withers = [];
-        $setters = [];
 
         foreach ($value->getMethodCalls() as [$method]) {
             $alreadyCalledMethods[strtolower($method)] = true;
@@ -50,13 +49,11 @@ class AutowireRequiredMethodsPass extends AbstractRecursivePass
             }
 
             while (true) {
-                if ($attributes = $r->getAttributes(Required::class)) {
-                    $priority = $attributes[0]->newInstance()->priority ?? 0;
-
+                if ($r->getAttributes(Required::class)) {
                     if ($this->isWither($r, $r->getDocComment() ?: '')) {
-                        $withers[] = [$r->name, [], $priority, true];
+                        $withers[] = [$r->name, [], true];
                     } else {
-                        $setters[] = [$r->name, [], $priority];
+                        $value->addMethodCall($r->name, []);
                     }
                     break;
                 }
@@ -67,20 +64,11 @@ class AutowireRequiredMethodsPass extends AbstractRecursivePass
             }
         }
 
-        usort($setters, static fn ($a, $b) => $b[2] <=> $a[2]);
-        foreach ($setters as $call) {
-            $value->addMethodCall($call[0], $call[1]);
-        }
-
         if ($withers) {
-            usort($withers, static fn ($a, $b) => $b[2] <=> $a[2]);
             // Prepend withers to prevent creating circular loops
-            $calls = $value->getMethodCalls();
-            $value->setMethodCalls([]);
-            foreach ($withers as $call) {
-                $value->addMethodCall($call[0], $call[1], $call[3]);
-            }
-            foreach ($calls as $call) {
+            $setters = $value->getMethodCalls();
+            $value->setMethodCalls($withers);
+            foreach ($setters as $call) {
                 $value->addMethodCall($call[0], $call[1], $call[2] ?? false);
             }
         }

@@ -14,7 +14,6 @@ namespace Symfony\Bridge\Doctrine\Middleware\Debug;
 use Doctrine\DBAL\Driver\Connection as ConnectionInterface;
 use Doctrine\DBAL\Driver\Middleware\AbstractConnectionMiddleware;
 use Doctrine\DBAL\Driver\Result;
-use Doctrine\Persistence\ConnectionRegistry;
 use Symfony\Component\Stopwatch\Stopwatch;
 
 /**
@@ -30,7 +29,6 @@ final class Connection extends AbstractConnectionMiddleware
         private readonly DebugDataHolder $debugDataHolder,
         private readonly ?Stopwatch $stopwatch,
         private readonly string $connectionName,
-        private readonly ?ConnectionRegistry $connectionRegistry = null,
     ) {
         parent::__construct($connection);
     }
@@ -43,14 +41,12 @@ final class Connection extends AbstractConnectionMiddleware
             $this->connectionName,
             $sql,
             $this->stopwatch,
-            $this->connectionRegistry?->getConnection($this->connectionName),
         );
     }
 
     public function query(string $sql): Result
     {
-        $query = new Query($sql, $this->connectionRegistry?->getConnection($this->connectionName));
-        $this->debugDataHolder->addQuery($this->connectionName, $query);
+        $this->debugDataHolder->addQuery($this->connectionName, $query = new Query($sql));
 
         $this->stopwatch?->start('doctrine', 'doctrine');
         $query->start();
@@ -65,8 +61,7 @@ final class Connection extends AbstractConnectionMiddleware
 
     public function exec(string $sql): int
     {
-        $query = new Query($sql, $this->connectionRegistry?->getConnection($this->connectionName));
-        $this->debugDataHolder->addQuery($this->connectionName, $query);
+        $this->debugDataHolder->addQuery($this->connectionName, $query = new Query($sql));
 
         $this->stopwatch?->start('doctrine', 'doctrine');
         $query->start();
@@ -83,7 +78,7 @@ final class Connection extends AbstractConnectionMiddleware
 
     public function beginTransaction(): void
     {
-        $query = new Query('"START TRANSACTION"', $this->connectionRegistry?->getConnection($this->connectionName));
+        $query = new Query('"START TRANSACTION"');
         $this->debugDataHolder->addQuery($this->connectionName, $query);
 
         $this->stopwatch?->start('doctrine', 'doctrine');
@@ -99,7 +94,7 @@ final class Connection extends AbstractConnectionMiddleware
 
     public function commit(): void
     {
-        $query = new Query('"COMMIT"', $this->connectionRegistry?->getConnection($this->connectionName));
+        $query = new Query('"COMMIT"');
         $this->debugDataHolder->addQuery($this->connectionName, $query);
 
         $this->stopwatch?->start('doctrine', 'doctrine');
@@ -115,7 +110,7 @@ final class Connection extends AbstractConnectionMiddleware
 
     public function rollBack(): void
     {
-        $query = new Query('"ROLLBACK"', $this->connectionRegistry?->getConnection($this->connectionName));
+        $query = new Query('"ROLLBACK"');
         $this->debugDataHolder->addQuery($this->connectionName, $query);
 
         $this->stopwatch?->start('doctrine', 'doctrine');

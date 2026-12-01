@@ -34,18 +34,6 @@ use Symfony\Component\Routing\RouteCollection;
  */
 abstract class Descriptor implements DescriptorInterface
 {
-    /**
-     * The env vars that Symfony reads itself, outside the container, and that apps set in their .env files.
-     */
-    private const ENV_VARS_READ_OUTSIDE_THE_CONTAINER = [
-        // the runtime and the kernel
-        'APP_ENV', 'APP_DEBUG', 'APP_RUNTIME', 'APP_RUNTIME_OPTIONS', 'APP_CACHE_DIR', 'APP_BUILD_DIR', 'APP_SHARE_DIR', 'APP_LOG_DIR',
-        // the console, the error handler and the dumper
-        'SHELL_VERBOSITY', 'SYMFONY_IDE', 'VAR_DUMPER_FORMAT', 'VAR_DUMPER_SERVER',
-        // the tests
-        'KERNEL_CLASS', 'SYMFONY_DEPRECATIONS_HELPER', 'SYMFONY_HTTP_RECORDER',
-    ];
-
     protected OutputInterface $output;
 
     public function describe(OutputInterface $output, mixed $object, array $options = []): void
@@ -62,7 +50,7 @@ abstract class Descriptor implements DescriptorInterface
         }
 
         match (true) {
-            $object instanceof RouteCollection => $this->describeRouteCollection($this->sortRouteCollection($this->filterRoutesByHttpMethod($object, $options['method'] ?? ''), $options['sort'] ?? null), $options),
+            $object instanceof RouteCollection => $this->describeRouteCollection($this->filterRoutesByHttpMethod($object, $options['method'] ?? ''), $options),
             $object instanceof Route => $this->describeRoute($object, $options),
             $object instanceof ParameterBag => $this->describeContainerParameters($object, $options),
             $object instanceof ContainerBuilder && !empty($options['env-vars']) => $this->describeContainerEnvVars($this->getContainerEnvVars($object), $options),
@@ -342,7 +330,6 @@ abstract class Descriptor implements DescriptorInterface
 
             if ($docComment = $r->getDocComment()) {
                 $docComment = preg_split('#\n\s*\*\s*[\n@]#', substr($docComment, 3, -2), 2)[0];
-                $docComment = preg_replace_callback('#\{@(?:see|link)\s++([^\s}]++)\s*+([^}]*)\}#', static fn ($m) => rtrim($m[2]) ?: $m[1], $docComment);
 
                 if (str_starts_with(ltrim($docComment), '@')) {
                     return '';
@@ -358,32 +345,17 @@ abstract class Descriptor implements DescriptorInterface
 
     private function getContainerEnvVars(ContainerBuilder $container): array
     {
-        if (!$container->hasParameter('.debug.container.env_vars')) {
+        if (!$container->hasParameter('debug.container.dump')) {
             return [];
         }
 
-        // a chain ending on the separator, as in "not:default:kernel.runtime_mode.web:", reads a
-        // container parameter rather than the environment, so it has no name to report
-        $envVars = array_values(array_filter($container->getParameter('.debug.container.env_vars'), static fn (string $env): bool => '' !== self::splitEnvName($env)[0]));
-
-        $used = [];
-        foreach ($envVars as $env) {
-            $used[self::splitEnvName($env)[0]] = true;
+        if (!$container->getParameter('debug.container.dump') || !is_file($container->getParameter('debug.container.dump'))) {
+            return [];
         }
 
-        // variables declared in .env that the container never references: they are the point of
-        // the listing, and the compiler knows nothing about them
-        foreach ($this->getDotenvVars() as $name) {
-            if (!isset($used[$name])) {
-                $envVars[] = $name;
-            }
-        }
-
-        foreach (self::ENV_VARS_READ_OUTSIDE_THE_CONTAINER as $name) {
-            $used[$name] = true;
-        }
-
-        $inlined = $container->hasParameter('.debug.container.inlined_env_vars') ? array_flip($container->getParameter('.debug.container.inlined_env_vars')) : [];
+        $file = file_get_contents($container->getParameter('debug.container.dump'));
+        preg_match_all('{%env\(((?:\w++:)*+\w++)\)%}', $file, $envVars);
+        $envVars = array_unique($envVars[1]);
 
         $bag = $container->getParameterBag();
         $getDefaultParameter = fn (string $name) => parent::get($name);
@@ -394,13 +366,16 @@ abstract class Descriptor implements DescriptorInterface
         $envs = [];
 
         foreach ($envVars as $env) {
-            [$name, $processor] = self::splitEnvName($env);
+            $processor = 'string';
+            if (false !== $i = strrpos($name = $env, ':')) {
+                $name = substr($env, $i + 1);
+                $processor = substr($env, 0, $i);
+            }
             $defaultValue = ($hasDefault = $container->hasParameter("env($name)")) ? $getDefaultParameter("env($name)") : null;
             if (false === ($runtimeValue = $_ENV[$name] ?? $_SERVER[$name] ?? getenv($name))) {
                 $runtimeValue = null;
             }
             $processedValue = ($hasRuntime = null !== $runtimeValue) || $hasDefault ? $getEnvReflection->invoke($container, $env) : null;
-
             $envs["$name$processor"] = [
                 'name' => $name,
                 'processor' => $processor,
@@ -409,33 +384,11 @@ abstract class Descriptor implements DescriptorInterface
                 'runtime_available' => $hasRuntime,
                 'runtime_value' => $runtimeValue,
                 'processed_value' => $processedValue,
-                'used' => isset($used[$name]),
-                'inlined' => isset($inlined[$env]),
             ];
         }
         ksort($envs);
 
         return array_values($envs);
-    }
-
-    /**
-     * @return array{string, string} the variable name and the processor chain applied to it
-     */
-    private static function splitEnvName(string $env): array
-    {
-        if (false === $i = strrpos($env, ':')) {
-            return [$env, 'string'];
-        }
-
-        return [substr($env, $i + 1), substr($env, 0, $i)];
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function getDotenvVars(): array
-    {
-        return array_filter(explode(',', $_SERVER['SYMFONY_DOTENV_VARS'] ?? $_ENV['SYMFONY_DOTENV_VARS'] ?? ''));
     }
 
     protected function getServiceEdges(ContainerBuilder $container, string $serviceId): array
@@ -448,36 +401,6 @@ abstract class Descriptor implements DescriptorInterface
         } catch (InvalidArgumentException $exception) {
             return [];
         }
-    }
-
-    /**
-     * @return array<array{id: string, class: ?string, priority: int}>
-     */
-    protected function getDecorationStack(ContainerBuilder $container, string $id): array
-    {
-        $stack = [];
-
-        while ($container->hasDefinition($id) || $container->hasAlias($id)) {
-            // resolve Alias and continue
-            if ($container->hasAlias($id)) {
-                $id = (string) $container->getAlias($id);
-                continue;
-            }
-
-            $definition = $container->getDefinition($id);
-            $class = $definition->getClass();
-            $priority = $definition->decorationPriority ?? 0;
-
-            $stack[] = ['id' => $id, 'class' => $class, 'priority' => $priority];
-
-            if (!$nextId = $definition->innerServiceId) {
-                break;
-            }
-
-            $id = $nextId;
-        }
-
-        return $stack;
     }
 
     private function filterRoutesByHttpMethod(RouteCollection $routes, string $method): RouteCollection
@@ -494,45 +417,5 @@ abstract class Descriptor implements DescriptorInterface
         }
 
         return $filteredRoutes;
-    }
-
-    private function sortRouteCollection(RouteCollection $routes, ?string $sort): RouteCollection
-    {
-        if (null === $sort) {
-            return $routes;
-        }
-
-        $sort = strtolower($sort);
-        $routesArray = $routes->all();
-
-        $getSortValue = match ($sort) {
-            'name' => static fn (string $name, Route $route) => strtolower($name),
-            'path' => static fn (string $name, Route $route) => strtolower($route->getPath()),
-            'method' => static fn (string $name, Route $route) => $route->getMethods() ? strtolower(implode('|', $route->getMethods())) : '',
-            'scheme' => static fn (string $name, Route $route) => $route->getSchemes() ? strtolower(implode('|', $route->getSchemes())) : '',
-            'host' => static fn (string $name, Route $route) => strtolower($route->getHost()),
-            default => throw new \InvalidArgumentException(\sprintf('The sort column "%s" is not supported.', $sort)),
-        };
-
-        $sortValues = [];
-        foreach ($routesArray as $name => $route) {
-            $sortValues[$name] = $getSortValue($name, $route);
-        }
-        asort($sortValues);
-
-        $sortedRoutes = new RouteCollection();
-        foreach (array_keys($sortValues) as $name) {
-            $sortedRoutes->add($name, $routesArray[$name]);
-        }
-
-        foreach ($routes->getAliases() as $aliasName => $alias) {
-            $newAlias = $sortedRoutes->addAlias($aliasName, $alias->getId());
-            if ($alias->isDeprecated()) {
-                $deprecation = $alias->getDeprecation($aliasName);
-                $newAlias->setDeprecated($deprecation['package'], $deprecation['version'], str_replace($aliasName, '%alias_id%', $deprecation['message']));
-            }
-        }
-
-        return $sortedRoutes;
     }
 }

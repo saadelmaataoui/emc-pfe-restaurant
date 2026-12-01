@@ -27,7 +27,6 @@ use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 use Symfony\Component\VarExporter\LazyObjectInterface;
 use Symfony\Contracts\Service\ResetInterface;
-use Symfony\Contracts\Service\ShutdownInterface;
 
 // Help opcache.preload discover always-needed symbols
 class_exists(RewindableGenerator::class);
@@ -63,7 +62,6 @@ class Container implements ContainerInterface, ResetInterface
     protected array $loading = [];
     protected array $resolving = [];
     protected array $syntheticIds = [];
-    private ?\WeakMap $resetMap = null;
 
     private array $envCache = [];
     private bool $compiled = false;
@@ -278,43 +276,23 @@ class Container implements ContainerInterface, ResetInterface
         return isset($this->services[$id]);
     }
 
-    /**
-     * @param bool $shutdown Whether the container is being shut down
-     */
-    public function reset(/* bool $shutdown = false */): void
+    public function reset(): void
     {
-        $shutdown = \func_num_args() && func_get_arg(0);
-        $throwable = null;
+        $services = $this->services + $this->privates;
 
-        try {
-            $services = ($resetter = $this->get('services_resetter', self::NULL_ON_INVALID_REFERENCE)) ? [$resetter] : $this->services + $this->privates;
-            foreach ($services as $service) {
-                try {
-                    if ($service === $this || !$service instanceof ResetInterface || ($service !== $resetter && self::isUninitializedLazyObject($service))) {
-                        continue;
-                    }
-
-                    if ($shutdown && ($service instanceof self || $service instanceof ShutdownInterface)) {
-                        $service->reset(true);
-                    } else {
-                        $service->reset();
-                    }
-                } catch (\Throwable $e) {
-                    $throwable ??= $e;
+        foreach ($services as $service) {
+            try {
+                if ($service instanceof ResetInterface && !self::isUninitializedLazyObject($service)) {
+                    $service->reset();
                 }
+            } catch (\Throwable) {
+                continue;
             }
-        } catch (\Throwable $e) {
-            $throwable = $e;
-        } finally {
-            $this->envCache = $this->services = $this->factories = $this->privates = [];
-            $this->resetMap = null;
-            // the closures that reference the container itself are created again when needed
-            unset($this->getEnv, $this->getService);
         }
 
-        if ($shutdown && null !== $throwable) {
-            throw $throwable;
-        }
+        $this->envCache = $this->services = $this->factories = $this->privates = [];
+        // the closures that reference the container itself are created again when needed
+        unset($this->getEnv, $this->getService);
     }
 
     /**
@@ -431,31 +409,6 @@ class Container implements ContainerInterface, ResetInterface
         return ($factory = $this->factories[$id] ?? $this->factories['service_container'][$id] ?? null) ? $factory($this) : $this->load($method);
     }
 
-    /**
-     * Registers an instance of a non-shared service for reset tracking.
-     *
-     * @param list<string|array{string, bool, 'flag'|'only'|null}> $resetMethods
-     *
-     * @internal
-     */
-    final protected function trackForReset(object $instance, array $resetMethods): object
-    {
-        $this->resetMap ??= new \WeakMap();
-        $this->resetMap[$instance] = $resetMethods;
-
-        return $instance;
-    }
-
-    /**
-     * Returns the WeakMap used to track non-shared service instances for reset.
-     *
-     * @internal
-     */
-    final protected function getResetMap(): \WeakMap
-    {
-        return $this->resetMap ??= new \WeakMap();
-    }
-
     private static function isUninitializedLazyObject(object $service): bool
     {
         if ($service instanceof LazyObjectInterface && !$service->isLazyObjectInitialized(true)) {
@@ -466,7 +419,7 @@ class Container implements ContainerInterface, ResetInterface
             return true;
         }
 
-        return (new \ReflectionClass($service))->isUninitializedLazyObject($service);
+        return \PHP_VERSION_ID >= 80400 && (new \ReflectionClass($service))->isUninitializedLazyObject($service);
     }
 
     private function __clone()

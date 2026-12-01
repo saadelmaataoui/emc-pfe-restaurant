@@ -283,10 +283,7 @@ trait AbstractAdapterTrait
         return $wasEnabled;
     }
 
-    /**
-     * @param bool $shutdown Whether the pool is being shut down
-     */
-    public function reset(/* bool $shutdown = false */): void
+    public function reset(): void
     {
         if ($this->deferred) {
             $this->commit();

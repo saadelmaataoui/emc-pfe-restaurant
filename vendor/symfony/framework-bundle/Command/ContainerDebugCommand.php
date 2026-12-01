@@ -17,14 +17,12 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Completion\CompletionInput;
 use Symfony\Component\Console\Completion\CompletionSuggestions;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
-use Symfony\Component\Console\Helper\CommandInvocation;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
-use Symfony\Component\DependencyInjection\Exception\ParameterNotFoundException;
 use Symfony\Component\DependencyInjection\Exception\ServiceNotFoundException;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
 
@@ -45,6 +43,7 @@ class ContainerDebugCommand extends Command
         $this
             ->setDefinition([
                 new InputArgument('name', InputArgument::OPTIONAL, 'A service name (foo)'),
+                new InputOption('show-arguments', null, InputOption::VALUE_NONE, 'Show arguments in services'),
                 new InputOption('show-hidden', null, InputOption::VALUE_NONE, 'Show hidden (internal) services'),
                 new InputOption('tag', null, InputOption::VALUE_REQUIRED, 'Show all services with a specific tag'),
                 new InputOption('tags', null, InputOption::VALUE_NONE, 'Display tagged services for an application'),
@@ -60,52 +59,56 @@ class ContainerDebugCommand extends Command
             ->setHelp(<<<'EOF'
                 The <info>%command.name%</info> command displays all configured <comment>public</comment> services:
 
-                  <info>%command.invocation%</info>
+                  <info>php %command.full_name%</info>
 
                 To see deprecations generated during container compilation and cache warmup, use the <info>--deprecations</info> option:
 
-                  <info>%command.invocation% --deprecations</info>
+                  <info>php %command.full_name% --deprecations</info>
 
                 To get specific information about a service, specify its name:
 
-                  <info>%command.invocation% validator</info>
+                  <info>php %command.full_name% validator</info>
+
+                To get specific information about a service including all its arguments, use the <info>--show-arguments</info> flag:
+
+                  <info>php %command.full_name% validator --show-arguments</info>
 
                 To see available types that can be used for autowiring, use the <info>--types</info> flag:
 
-                  <info>%command.invocation% --types</info>
+                  <info>php %command.full_name% --types</info>
 
                 To see environment variables used by the container, use the <info>--env-vars</info> flag:
 
-                  <info>%command.invocation% --env-vars</info>
+                  <info>php %command.full_name% --env-vars</info>
 
                 Display a specific environment variable by specifying its name with the <info>--env-var</info> option:
 
-                  <info>%command.invocation% --env-var=APP_ENV</info>
+                  <info>php %command.full_name% --env-var=APP_ENV</info>
 
                 Use the --tags option to display tagged <comment>public</comment> services grouped by tag:
 
-                  <info>%command.invocation% --tags</info>
+                  <info>php %command.full_name% --tags</info>
 
                 Find all services with a specific tag by specifying the tag name with the <info>--tag</info> option:
 
-                  <info>%command.invocation% --tag=form.type</info>
+                  <info>php %command.full_name% --tag=form.type</info>
 
                 Use the <info>--parameters</info> option to display all parameters:
 
-                  <info>%command.invocation% --parameters</info>
+                  <info>php %command.full_name% --parameters</info>
 
                 Display a specific parameter by specifying its name with the <info>--parameter</info> option:
 
-                  <info>%command.invocation% --parameter=kernel.debug</info>
+                  <info>php %command.full_name% --parameter=kernel.debug</info>
 
                 By default, internal services are hidden. You can display them
                 using the <info>--show-hidden</info> flag:
 
-                  <info>%command.invocation% --show-hidden</info>
+                  <info>php %command.full_name% --show-hidden</info>
 
                 The <info>--format</info> option specifies the format of the command output:
 
-                  <info>%command.invocation% --format=json</info>
+                  <info>php %command.full_name% --format=json</info>
                 EOF
             )
         ;
@@ -148,6 +151,10 @@ class ContainerDebugCommand extends Command
             $tag = $this->findProperTagName($input, $errorIo, $object, $tag);
             $options = ['tag' => $tag];
         } elseif ($name = $input->getArgument('name')) {
+            if ($input->getOption('show-arguments')) {
+                $errorIo->warning('The "--show-arguments" option is deprecated, as arguments are now always shown.');
+            }
+
             $name = $this->findProperServiceName($input, $errorIo, $object, $name, $input->getOption('show-hidden'));
             $options = ['id' => $name];
         } elseif ($input->getOption('deprecations')) {
@@ -184,12 +191,6 @@ class ContainerDebugCommand extends Command
             if (isset($options['id']) && isset($kernel->getContainer()->getRemovedIds()[$options['id']])) {
                 $errorIo->note(\sprintf('The "%s" service or alias has been removed or inlined when the container was compiled.', $options['id']));
             }
-        } catch (ParameterNotFoundException $e) {
-            if (isset($options['parameter']) && $options['parameter'] === $e->getKey()) {
-                throw new InvalidArgumentException(\sprintf('You have requested a non-existent parameter "%s".', $options['parameter']));
-            }
-
-            throw $e;
         } catch (ServiceNotFoundException $e) {
             if ('' !== $e->getId() && '@' === $e->getId()[0]) {
                 throw new ServiceNotFoundException($e->getId(), $e->getSourceId(), null, [substr($e->getId(), 1)]);
@@ -199,13 +200,12 @@ class ContainerDebugCommand extends Command
         }
 
         if (!$input->getArgument('name') && !$input->getOption('tag') && !$input->getOption('parameter') && !$input->getOption('env-vars') && !$input->getOption('env-var') && $input->isInteractive()) {
-            $invocation = CommandInvocation::formatEscaped($this);
             if ($input->getOption('tags')) {
-                $errorIo->comment(\sprintf('To search for a specific tag, re-run this command with a search term. (e.g. <comment>%s --tag=form.type</comment>)', $invocation));
+                $errorIo->comment('To search for a specific tag, re-run this command with a search term. (e.g. <comment>debug:container --tag=form.type</comment>)');
             } elseif ($input->getOption('parameters')) {
-                $errorIo->comment(\sprintf('To search for a specific parameter, re-run this command with a search term. (e.g. <comment>%s --parameter=kernel.debug</comment>)', $invocation));
+                $errorIo->comment('To search for a specific parameter, re-run this command with a search term. (e.g. <comment>debug:container --parameter=kernel.debug</comment>)');
             } elseif (!$input->getOption('deprecations')) {
-                $errorIo->comment(\sprintf('To search for a specific service, re-run this command with a search term. (e.g. <comment>%s log</comment>)', $invocation));
+                $errorIo->comment('To search for a specific service, re-run this command with a search term. (e.g. <comment>debug:container log</comment>)');
             }
         }
 

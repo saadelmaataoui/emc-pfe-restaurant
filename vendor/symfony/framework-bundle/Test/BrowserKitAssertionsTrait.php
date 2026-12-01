@@ -31,7 +31,7 @@ use Symfony\Component\HttpFoundation\Test\Constraint as ResponseConstraint;
  */
 trait BrowserKitAssertionsTrait
 {
-    private static bool $defaultVerboseMode = false;
+    private static bool $defaultVerboseMode = true;
 
     public static function setBrowserKitAssertionsAsVerbose(bool $verbose): void
     {
@@ -59,7 +59,11 @@ trait BrowserKitAssertionsTrait
 
         $constraints = [new ResponseConstraint\ResponseIsRedirected($verbose)];
         if ($expectedLocation) {
-            $constraints[] = new ResponseConstraint\ResponseHeaderLocationSame(self::getRequest(), $expectedLocation);
+            if (class_exists(ResponseConstraint\ResponseHeaderLocationSame::class)) {
+                $constraints[] = new ResponseConstraint\ResponseHeaderLocationSame(self::getRequest(), $expectedLocation);
+            } else {
+                $constraints[] = new ResponseConstraint\ResponseHeaderSame('Location', $expectedLocation);
+            }
         }
         if ($expectedCode) {
             $constraints[] = new ResponseConstraint\ResponseStatusCodeSame($expectedCode, $verbose);
@@ -108,8 +112,10 @@ trait BrowserKitAssertionsTrait
 
     public static function assertResponseCookieValueSame(string $name, string $expectedValue, string $path = '/', ?string $domain = null, string $message = ''): void
     {
-        self::assertThatForResponse(new ResponseConstraint\ResponseHasCookie($name, $path, $domain), $message);
-        self::assertThatForResponse(new ResponseConstraint\ResponseCookieValueSame($name, $expectedValue, $path, $domain), $message);
+        self::assertThatForResponse(LogicalAnd::fromConstraints(
+            new ResponseConstraint\ResponseHasCookie($name, $path, $domain),
+            new ResponseConstraint\ResponseCookieValueSame($name, $expectedValue, $path, $domain)
+        ), $message);
     }
 
     public static function assertResponseIsUnprocessable(string $message = '', ?bool $verbose = null): void
@@ -161,8 +167,10 @@ trait BrowserKitAssertionsTrait
 
     public static function assertBrowserCookieValueSame(string $name, string $expectedValue, bool $raw = false, string $path = '/', ?string $domain = null, string $message = ''): void
     {
-        self::assertThatForClient(new BrowserKitConstraint\BrowserHasCookie($name, $path, $domain), $message);
-        self::assertThatForClient(new BrowserKitConstraint\BrowserCookieValueSame($name, $expectedValue, $raw, $path, $domain), $message);
+        self::assertThatForClient(LogicalAnd::fromConstraints(
+            new BrowserKitConstraint\BrowserHasCookie($name, $path, $domain),
+            new BrowserKitConstraint\BrowserCookieValueSame($name, $expectedValue, $raw, $path, $domain)
+        ), $message);
     }
 
     public static function assertRequestAttributeValueSame(string $name, string $expectedValue, string $message = ''): void
@@ -172,17 +180,16 @@ trait BrowserKitAssertionsTrait
 
     public static function assertRouteSame(string $expectedRoute, array $parameters = [], string $message = ''): void
     {
-        $request = self::getRequest();
-        self::assertThat($request, new ResponseConstraint\RequestAttributeValueSame('_route', $expectedRoute), $message);
-
+        $constraint = new ResponseConstraint\RequestAttributeValueSame('_route', $expectedRoute);
+        $constraints = [];
         foreach ($parameters as $key => $value) {
-            self::assertThat($request, new ResponseConstraint\RequestAttributeValueSame($key, $value), $message);
+            $constraints[] = new ResponseConstraint\RequestAttributeValueSame($key, $value);
         }
-    }
+        if ($constraints) {
+            $constraint = LogicalAnd::fromConstraints($constraint, ...$constraints);
+        }
 
-    public static function assertSessionHasFlashMessage(string $messageType, string|array $messages = ''): void
-    {
-        static::assertThat(self::getRequest(), new ResponseConstraint\SessionHasFlashMessage($messageType, $messages));
+        self::assertThat(self::getRequest(), $constraint, $message);
     }
 
     public static function assertThatForResponse(Constraint $constraint, string $message = ''): void

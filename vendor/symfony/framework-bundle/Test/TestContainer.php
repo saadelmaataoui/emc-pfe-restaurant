@@ -29,22 +29,10 @@ use Symfony\Component\HttpKernel\KernelInterface;
  */
 class TestContainer extends Container
 {
-    /**
-     * @var array<string, list<object>>
-     */
-    private array $keptState = [];
-
-    /**
-     * @param iterable<string, object>    $keptServices The services tagged "kernel.test_state" with "keep", when they are instantiated
-     * @param array<string, list<string>> $stateMethods The methods given by the "kernel.test_state" tag, by service id
-     */
     public function __construct(
         private KernelInterface $kernel,
         private string $privateServicesLocatorId,
         private array $renamedIds = [],
-        private array $nonSharedServices = [],
-        private iterable $keptServices = [],
-        private array $stateMethods = [],
         private array $privateServiceIds = [],
     ) {
     }
@@ -84,15 +72,6 @@ class TestContainer extends Container
         $container = $this->getPublicContainer();
         $renamedId = $this->renamedIds[$id] ?? $id;
 
-        if (isset($this->nonSharedServices[$renamedId])) {
-            if (!$service instanceof \Closure) {
-                throw new InvalidArgumentException(\sprintf('The "%s" service is non-shared and must be replaced by a closure that should act as a factory.', $id));
-            }
-            $container->factories[$renamedId] = $container->factories['service_container'][$renamedId] = $service;
-
-            return;
-        }
-
         if (!$this->getPrivateContainer()->has($renamedId)) {
             $container->set($renamedId, $service);
         } elseif (isset($container->privates[$renamedId])) {
@@ -125,10 +104,7 @@ class TestContainer extends Container
         return 'service_container' !== $id && ($container->initialized($id) || isset($container->privates[$id]));
     }
 
-    /**
-     * @param bool $shutdown Whether the container is being shut down
-     */
-    public function reset(/* bool $shutdown = false */): void
+    public function reset(): void
     {
         // ignore the call
     }
@@ -141,58 +117,6 @@ class TestContainer extends Container
     public function getRemovedIds(): array
     {
         return $this->getPublicContainer()->getRemovedIds();
-    }
-
-    /**
-     * Keeps a copy of the services tagged "kernel.test_state" with "keep", before the kernel resets them.
-     *
-     * @return array<string, list<object>> The copies kept so far, by service id
-     */
-    public function keepState(): array
-    {
-        foreach ($this->keptServices as $id => $service) {
-            $this->keptState[$id][] = clone $service;
-        }
-
-        return $this->keptState;
-    }
-
-    /**
-     * Receives the copies kept by the container that the kernel used before it rebooted.
-     *
-     * @param array<string, list<object>> $state
-     */
-    public function setKeptState(array $state): void
-    {
-        $this->keptState = $state;
-    }
-
-    /**
-     * Returns the copies of a service kept before the kernel reset it, the oldest first.
-     *
-     * @return list<object>
-     */
-    public function getKeptState(string $id): array
-    {
-        return $this->keptState[$id] ?? [];
-    }
-
-    /**
-     * Calls the methods given by the "kernel.test_state" tag, so that the next test starts from a clean state.
-     */
-    public function resetState(): void
-    {
-        foreach ($this->stateMethods as $id => $methods) {
-            if (!$this->has($id)) {
-                continue;
-            }
-
-            $service = $this->get($id);
-
-            foreach ($methods as $method) {
-                $service->$method();
-            }
-        }
     }
 
     private function getPublicContainer(): Container

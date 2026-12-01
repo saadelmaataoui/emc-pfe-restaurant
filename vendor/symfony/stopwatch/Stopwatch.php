@@ -17,7 +17,7 @@ use Symfony\Contracts\Service\ResetInterface;
 class_exists(Section::class);
 
 /**
- * Measures the time and memory spent in sections of code.
+ * Stopwatch provides a way to profile code.
  *
  * @author Fabien Potencier <fabien@symfony.com>
  */

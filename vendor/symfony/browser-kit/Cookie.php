@@ -39,7 +39,6 @@ class Cookie
     protected ?string $expires = null;
     protected string $path;
     protected string $rawValue;
-    private bool $hostOnly = false;
 
     /**
      * Sets a cookie.
@@ -92,7 +91,7 @@ class Cookie
         $cookie = \sprintf('%s=%s', $this->name, $this->rawValue);
 
         if (null !== $this->expires) {
-            $dateTime = \PHP_INT_SIZE >= 8 ? \DateTimeImmutable::createFromTimestamp((int) $this->expires) : \DateTimeImmutable::createFromFormat('U', $this->expires, new \DateTimeZone('GMT'));
+            $dateTime = \DateTimeImmutable::createFromFormat('U', $this->expires, new \DateTimeZone('GMT'));
             $cookie .= '; expires='.str_replace('+0000', '', $dateTime->format(self::DATE_FORMATS[0]));
         }
 
@@ -156,7 +155,6 @@ class Cookie
         }
 
         $maxAge = null;
-        $hostOnly = null !== $url;
 
         foreach ($parts as $part) {
             $elements = explode('=', $part, 2);
@@ -198,7 +196,6 @@ class Cookie
                     continue;
                 }
 
-                $hostOnly = $hostOnly && 'domain' !== $attribute;
                 $values[$attribute] = $attributeValue;
             }
         }
@@ -211,7 +208,7 @@ class Cookie
             $values['expires'] = 1;
         }
 
-        $cookie = new static(
+        return new static(
             $values['name'],
             $values['value'],
             $values['expires'],
@@ -222,9 +219,6 @@ class Cookie
             $values['passedRawValue'],
             $values['samesite']
         );
-        $cookie->hostOnly = $hostOnly;
-
-        return $cookie;
     }
 
     private static function parseDate(string $dateValue): ?string
@@ -294,14 +288,6 @@ class Cookie
     public function getDomain(): string
     {
         return $this->domain;
-    }
-
-    /**
-     * Returns true if the cookie is sent only to the host that set it, not to its subdomains.
-     */
-    public function isHostOnly(): bool
-    {
-        return $this->hostOnly;
     }
 
     /**

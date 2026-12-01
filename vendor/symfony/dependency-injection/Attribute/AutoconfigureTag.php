@@ -20,13 +20,10 @@ namespace Symfony\Component\DependencyInjection\Attribute;
 class AutoconfigureTag extends Autoconfigure
 {
     /**
-     * @param string|null           $name       The tag name to add
-     * @param array<mixed>|\Closure $attributes The attributes to attach to the tag. To compute them per tagged
-     *                                          service, pass a closure receiving the concrete class-string (requires
-     *                                          PHP 8.5), or a [class-string, method] callable whose static method is
-     *                                          called on each concrete class (works on PHP 8.4)
+     * @param string|null  $name       The tag name to add
+     * @param array<mixed> $attributes The attributes to attach to the tag
      */
-    public function __construct(?string $name = null, array|\Closure $attributes = [])
+    public function __construct(?string $name = null, array $attributes = [])
     {
         parent::__construct(
             tags: [

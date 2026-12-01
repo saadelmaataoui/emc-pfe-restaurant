@@ -18,7 +18,6 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Completion\CompletionInput;
 use Symfony\Component\Console\Completion\CompletionSuggestions;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
-use Symfony\Component\Console\Helper\CommandInvocation;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -53,16 +52,16 @@ class ConfigDumpReferenceCommand extends AbstractConfigCommand
 
                 Either the extension alias or bundle name can be used:
 
-                  <info>%command.invocation% framework</info>
-                  <info>%command.invocation% FrameworkBundle</info>
+                  <info>php %command.full_name% framework</info>
+                  <info>php %command.full_name% FrameworkBundle</info>
 
                 The <info>--format</info> option specifies the format of the command output:
 
-                  <info>%command.invocation% FrameworkBundle --format=json</info>
+                  <info>php %command.full_name% FrameworkBundle --format=json</info>
 
                 For dumping a specific option, add its path as second argument (only available for the yaml format):
 
-                  <info>%command.invocation% framework http_client.default_options</info>
+                  <info>php %command.full_name% framework http_client.default_options</info>
 
                 EOF
             )
@@ -81,29 +80,20 @@ class ConfigDumpReferenceCommand extends AbstractConfigCommand
             $this->listBundles($errorIo);
             $this->listNonBundleExtensions($errorIo);
 
-            $invocation = CommandInvocation::formatEscaped($this);
             $errorIo->comment([
-                \sprintf('Provide the name of a bundle as the first argument of this command to dump its default configuration. (e.g. <comment>%s FrameworkBundle</comment>)', $invocation),
-                \sprintf('For dumping a specific option, add its path as the second argument of this command. (e.g. <comment>%s FrameworkBundle http_client.default_options</comment> to dump the <comment>framework.http_client.default_options</comment> configuration)', $invocation),
+                'Provide the name of a bundle as the first argument of this command to dump its default configuration. (e.g. <comment>config:dump-reference FrameworkBundle</comment>)',
+                'For dumping a specific option, add its path as the second argument of this command. (e.g. <comment>config:dump-reference FrameworkBundle http_client.default_options</comment> to dump the <comment>framework.http_client.default_options</comment> configuration)',
             ]);
 
             return 0;
         }
 
         $extension = $this->findExtension($name);
-        $container = $this->getContainerBuilder($this->getApplication()->getKernel());
-        $path = $input->getArgument('path');
-
-        if (null !== $path && null !== $aliased = $this->resolveAliasedPath($extension, $path, $container)) {
-            [$extension, $path, $aliasPath] = $aliased;
-            $name = $extension->getAlias();
-            $errorIo->comment(\sprintf('"%s" is an alias of the "%s" configuration.', $aliasPath, $name));
-        }
 
         if ($extension instanceof ConfigurationInterface) {
             $configuration = $extension;
         } else {
-            $configuration = $extension->getConfiguration([], $container);
+            $configuration = $extension->getConfiguration([], $this->getContainerBuilder($this->getApplication()->getKernel()));
         }
 
         $this->validateConfiguration($extension, $configuration);
@@ -115,6 +105,8 @@ class ConfigDumpReferenceCommand extends AbstractConfigCommand
 
             return 1;
         }
+
+        $path = $input->getArgument('path');
 
         if (null !== $path && 'yaml' !== $format) {
             $errorIo->error('The "path" option is only available for the "yaml" format.');
@@ -150,7 +142,7 @@ class ConfigDumpReferenceCommand extends AbstractConfigCommand
                 throw new InvalidArgumentException(\sprintf('Supported formats are "%s".', implode('", "', $this->getAvailableFormatOptions())));
         }
 
-        $io->writeln(null === $path ? $dumper->dump($configuration) : $dumper->dumpAtPath($configuration, $path), OutputInterface::OUTPUT_RAW);
+        $io->writeln(null === $path ? $dumper->dump($configuration, method_exists($extension, 'getNamespace') ? $extension->getNamespace() : null) : $dumper->dumpAtPath($configuration, $path), OutputInterface::OUTPUT_RAW);
 
         return 0;
     }

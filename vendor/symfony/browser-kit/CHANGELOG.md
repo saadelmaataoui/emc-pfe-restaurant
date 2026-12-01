@@ -1,18 +1,6 @@
 CHANGELOG
 =========
 
-8.2
----
-
- * Make `CookieJar` ignore a cookie whose `Domain` attribute does not match the host of the response
- * Add `Cookie::isHostOnly()`
- * Make `CookieJar` send a cookie set without a `Domain` attribute only to the host that set it
-
-8.0
----
-
- * Remove `AbstractBrowser::useHtml5Parser()`; the native HTML5 parser is used unconditionally
-
 7.4
 ---
 

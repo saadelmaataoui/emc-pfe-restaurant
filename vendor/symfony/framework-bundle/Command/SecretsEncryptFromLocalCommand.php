@@ -40,7 +40,7 @@ final class SecretsEncryptFromLocalCommand extends Command
             ->setHelp(<<<'EOF'
                 The <info>%command.name%</info> command encrypts all locally overridden secrets to the vault.
 
-                    <info>%command.invocation%</info>
+                    <info>%command.full_name%</info>
                 EOF
             )
         ;

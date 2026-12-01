@@ -67,8 +67,9 @@ class NodeBuilder implements NodeParentInterface
      *
      * @return ArrayNodeDefinition<$this>
      */
-    public function arrayNode(string $name, ?string $singular = null): ArrayNodeDefinition
+    public function arrayNode(string $name/* , ?string $singular = null */): ArrayNodeDefinition
     {
+        $singular = 1 < \func_num_args() ? func_get_arg(1) : null;
         if (null !== $singular) {
             if (!$this->parent instanceof ArrayNodeDefinition) {
                 throw new \LogicException('The parent node must be an ArrayNodeDefinition when setting the singular name.');
@@ -218,33 +219,6 @@ class NodeBuilder implements NodeParentInterface
             // Make this builder the node parent to allow for a fluid interface
             $node->setParent($this);
         }
-
-        return $this;
-    }
-
-    /**
-     * Appends node definitions via a callback.
-     *
-     * The callback receives a node builder and is expected to append child nodes
-     * using the regular builder methods.
-     *
-     * Usage:
-     *
-     *     $node = $parentNode
-     *         ->children()
-     *             ->appendFromCallback($this->addCommonChildDefinitions(...))
-     *         ->end()
-     *     ;
-     *
-     * @param callable(NodeBuilder $builder): void $callback
-     *
-     * @param-immediately-invoked-callable $callback
-     *
-     * @return $this
-     */
-    public function appendFromCallback(callable $callback): static
-    {
-        $callback($this);
 
         return $this;
     }

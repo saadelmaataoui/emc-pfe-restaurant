@@ -73,19 +73,12 @@ class FormFieldRegistry
     {
         $segments = $this->getSegments($name);
         $target = &$this->fields;
-        foreach ($segments as $path) {
+        while ($segments) {
+            $path = array_shift($segments);
             if (!\is_array($target) || !\array_key_exists($path, $target)) {
-                $unreachable = $path;
-
-                break;
+                throw new \InvalidArgumentException(\sprintf('Unreachable field "%s".', $path));
             }
             $target = &$target[$path];
-        }
-
-        if (isset($unreachable)) {
-            unset($segments);
-
-            throw new \InvalidArgumentException(\sprintf('Unreachable field "%s".', $unreachable));
         }
 
         return $target;
@@ -163,10 +156,6 @@ class FormFieldRegistry
      */
     private function getSegments(string $name): array
     {
-        if (!str_contains($name, '[')) {
-            return [$name];
-        }
-
         if (preg_match('/^(?P<base>[^[]+)(?P<extra>(\[.*)|$)/', $name, $m)) {
             $segments = [$m['base']];
             while (!empty($m['extra'])) {

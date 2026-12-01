@@ -15,15 +15,11 @@ use Composer\Autoload\ClassLoader;
 use Symfony\Component\Config\Resource\FileResource;
 use Symfony\Component\DependencyInjection\Argument\AbstractArgument;
 use Symfony\Component\DependencyInjection\Argument\ArgumentInterface;
-use Symfony\Component\DependencyInjection\Argument\EnvClosure;
-use Symfony\Component\DependencyInjection\Argument\EnvClosureArgument;
 use Symfony\Component\DependencyInjection\Argument\IteratorArgument;
 use Symfony\Component\DependencyInjection\Argument\LazyClosure;
-use Symfony\Component\DependencyInjection\Argument\LazyProxyArgument;
 use Symfony\Component\DependencyInjection\Argument\ServiceClosureArgument;
 use Symfony\Component\DependencyInjection\Argument\ServiceLocator;
 use Symfony\Component\DependencyInjection\Argument\ServiceLocatorArgument;
-use Symfony\Component\DependencyInjection\Argument\TaggedClassMapArgument;
 use Symfony\Component\DependencyInjection\Compiler\AnalyzeServiceReferencesPass;
 use Symfony\Component\DependencyInjection\Compiler\CheckCircularReferencesPass;
 use Symfony\Component\DependencyInjection\Compiler\ServiceReferenceGraphNode;
@@ -88,7 +84,6 @@ class PhpDumper extends Dumper
     private array $inlinedRequires = [];
     private array $circularReferences = [];
     private array $singleUsePrivateIds = [];
-    private array $sortedDefinitions = [];
     private bool $sharesBeforeSetup = false;
     private array $preload = [];
     private bool $addGetService = false;
@@ -152,7 +147,7 @@ class PhpDumper extends Dumper
             'inline_class_loader' => null,
             'preload_classes' => [],
             'service_locator_tag' => 'container.service_locator',
-            'build_time' => filter_var($_SERVER['SOURCE_DATE_EPOCH'] ?? null, \FILTER_VALIDATE_INT, \FILTER_NULL_ON_FAILURE) ?? time(),
+            'build_time' => time(),
         ], $options);
 
         $this->addGetService = false;
@@ -191,8 +186,6 @@ class PhpDumper extends Dumper
         }
 
         $this->analyzeReferences();
-        $this->sortedDefinitions = $this->container->getDefinitions();
-        ksort($this->sortedDefinitions);
         $this->docStar = $options['debug'] ? '*' : '';
 
         if (!empty($options['file']) && is_dir($dir = \dirname($options['file']))) {
@@ -399,7 +392,6 @@ class PhpDumper extends Dumper
         $this->exportedVariables = [];
         $this->dynamicParameters = [];
         $this->preload = [];
-        $this->sortedDefinitions = [];
 
         $unusedEnvs = [];
         foreach ($this->container->getEnvCounters() as $env => $use) {
@@ -570,9 +562,11 @@ class PhpDumper extends Dumper
     {
         $proxyClasses = [];
         $alreadyGenerated = [];
+        $definitions = $this->container->getDefinitions();
         $strip = '' === $this->docStar;
         $proxyDumper = $this->getProxyDumper();
-        foreach ($this->sortedDefinitions as $id => $definition) {
+        ksort($definitions);
+        foreach ($definitions as $id => $definition) {
             if (!$definition = $this->isProxyCandidate($definition, $asGhostObject, $id)) {
                 continue;
             }
@@ -776,20 +770,6 @@ class PhpDumper extends Dumper
         }
 
         return true;
-    }
-
-    private function getResetMethodsCode(Definition $definition): ?string
-    {
-        if (!$resetTags = $definition->getTag('container.tracked_for_reset')) {
-            return null;
-        }
-
-        $methods = [];
-        foreach ($resetTags as $tag) {
-            $methods[] = $this->export($tag['method']);
-        }
-
-        return implode(', ', $methods);
     }
 
     private function addServiceMethodCalls(Definition $definition, string $variableName, ?string $sharedNonLazyId): string
@@ -1104,8 +1084,6 @@ class PhpDumper extends Dumper
 
         if ($arguments = array_filter([$inlineDef->getProperties(), $inlineDef->getMethodCalls(), $inlineDef->getConfigurator()])) {
             $isSimpleInstance = false;
-        } elseif ($isRootInstance && $this->container->hasDefinition($id) && $this->container->getDefinition($id)->hasTag('container.tracked_for_reset')) {
-            $isSimpleInstance = false;
         } elseif ($definition !== $inlineDef && 2 > $this->inlinedDefinitions[$inlineDef]) {
             return $code;
         }
@@ -1141,10 +1119,6 @@ class PhpDumper extends Dumper
             return $code;
         }
 
-        if ($this->container->hasDefinition($id) && $methodsCode = $this->getResetMethodsCode($this->container->getDefinition($id))) {
-            $code .= \sprintf("\n        \$container->trackForReset(\$instance, [%s]);\n", $methodsCode);
-        }
-
         // sharing only once the service is fully configured makes a construction failure atomic
         $share = !$isProxyCandidate && $definition->isShared() && !isset($this->singleUsePrivateIds[$id]) && !isset($this->circularReferences[$id]);
 
@@ -1154,7 +1128,9 @@ class PhpDumper extends Dumper
     private function addServices(?array &$services = null): string
     {
         $publicServices = $privateServices = '';
-        foreach ($this->sortedDefinitions as $id => $definition) {
+        $definitions = $this->container->getDefinitions();
+        ksort($definitions);
+        foreach ($definitions as $id => $definition) {
             if (!$definition->isSynthetic()) {
                 $services[$id] = $this->addService($id, $definition);
             } elseif ($definition->hasTag($this->hotPathTag) || !$definition->hasTag($this->preloadTags[1])) {
@@ -1166,7 +1142,7 @@ class PhpDumper extends Dumper
             }
         }
 
-        foreach ($this->sortedDefinitions as $id => $definition) {
+        foreach ($definitions as $id => $definition) {
             if (!([$file, $code] = $services[$id]) || null !== $file) {
                 continue;
             }
@@ -1182,7 +1158,9 @@ class PhpDumper extends Dumper
 
     private function generateServiceFiles(array $services): iterable
     {
-        foreach ($this->sortedDefinitions as $id => $definition) {
+        $definitions = $this->container->getDefinitions();
+        ksort($definitions);
+        foreach ($definitions as $id => $definition) {
             if (([$file, $code] = $services[$id]) && null !== $file && ($definition->isPublic() || !$this->isTrivialInstance($definition) || isset($this->locatedIds[$id]))) {
                 yield $file => [$code, $definition->hasTag($this->hotPathTag) || !$definition->hasTag($this->preloadTags[1]) && !$definition->isDeprecated() && !$definition->hasErrors()];
             }
@@ -1414,7 +1392,9 @@ class PhpDumper extends Dumper
     private function addSyntheticIds(): string
     {
         $code = '';
-        foreach ($this->sortedDefinitions as $id => $definition) {
+        $definitions = $this->container->getDefinitions();
+        ksort($definitions);
+        foreach ($definitions as $id => $definition) {
             if ($definition->isSynthetic() && 'service_container' !== $id) {
                 $code .= '            '.$this->doExport($id)." => true,\n";
             }
@@ -1499,7 +1479,9 @@ class PhpDumper extends Dumper
     private function addMethodMap(): string
     {
         $code = '';
-        foreach ($this->sortedDefinitions as $id => $definition) {
+        $definitions = $this->container->getDefinitions();
+        ksort($definitions);
+        foreach ($definitions as $id => $definition) {
             if (!$definition->isSynthetic() && $definition->isPublic() && (!$this->asFiles || $this->inlineFactories || $this->isHotPath($definition))) {
                 $code .= '            '.$this->doExport($id).' => '.$this->doExport($this->generateMethodName($id)).",\n";
             }
@@ -1519,7 +1501,9 @@ class PhpDumper extends Dumper
     private function addFileMap(): string
     {
         $code = '';
-        foreach ($this->sortedDefinitions as $id => $definition) {
+        $definitions = $this->container->getDefinitions();
+        ksort($definitions);
+        foreach ($definitions as $id => $definition) {
             if (!$definition->isSynthetic() && $definition->isPublic() && !$this->isHotPath($definition)) {
                 $code .= \sprintf("            %s => '%s',\n", $this->doExport($id), $this->generateMethodName($id));
             }
@@ -1636,7 +1620,7 @@ class PhpDumper extends Dumper
         return null !== $r
             && (null !== $constructor = $r->getConstructor())
             && 0 === $constructor->getNumberOfRequiredParameters()
-            && Container::class !== $constructor->class;
+            && Container::class !== $constructor->getDeclaringClass()->name;
     }
 
     private function addDefaultParametersMethod(): string
@@ -1658,7 +1642,7 @@ class PhpDumper extends Dumper
             $export = $this->exportParameters([$value], '', 12, $hasEnum);
             $export = explode('0 => ', substr(rtrim($export, " ]\n"), 2, -1), 2);
 
-            if ($hasEnum || preg_match("/\\\$container->(?:getEnv\('(?:[-.\w\\\\]*+:)*+[\w.]*+'\)|targetDir\.'')/", $export[1])) {
+            if ($hasEnum || preg_match("/\\\$container->(?:getEnv\('(?:[-.\w\\\\]*+:)*+\w*+'\)|targetDir\.'')/", $export[1])) {
                 $dynamicPhp[$key] = \sprintf('%s%s => %s,', $export[0], $this->export($key), $export[1]);
                 $this->dynamicParameters[$key] = true;
             } else {
@@ -1874,10 +1858,6 @@ class PhpDumper extends Dumper
                 }
 
                 ++$calls[$id][0];
-            } elseif ($argument instanceof LazyProxyArgument) {
-                if ($resolvedReference = $argument->getValues()[2]) {
-                    $this->getDefinitionsFromArguments([$resolvedReference], $definitions, $calls, $byConstructor);
-                }
             } elseif (!$argument instanceof Definition) {
                 // no-op
             } elseif (isset($definitions[$argument])) {
@@ -1925,16 +1905,6 @@ class PhpDumper extends Dumper
 
             return \sprintf('[%s]', implode(', ', $code));
         } elseif ($value instanceof ArgumentInterface) {
-            if ($value instanceof LazyProxyArgument) {
-                [$reference, , $resolvedReference] = $value->getValues();
-
-                if (!$resolvedReference) {
-                    throw new RuntimeException(\sprintf('Cannot dump an unresolved lazy proxy argument for service "%s"; run the "ResolveLazyProxyPass" compiler pass first.', $reference));
-                }
-
-                return $this->dumpValue($resolvedReference, $interpolate);
-            }
-
             $scope = [$this->definitionVariables, $this->referenceVariables];
             $this->definitionVariables = $this->referenceVariables = null;
 
@@ -1970,17 +1940,6 @@ class PhpDumper extends Dumper
                     return \sprintf('%sfn ()%s => %s', $attribute, $returnedType, $code);
                 }
 
-                if ($value instanceof EnvClosureArgument) {
-                    $closure = \sprintf('fn () => %s', $this->export($value->getValue()));
-                    $code = \sprintf('new \\%s(%s, %s)', EnvClosure::class, $closure, $this->export($value->getDefault()));
-
-                    return $value->isStringable() ? $code : (null !== $value->getDefault() ? $code.'->__invoke(...)' : $closure);
-                }
-
-                if ($value instanceof TaggedClassMapArgument) {
-                    return $this->dumpValue($value->getValues(), $interpolate);
-                }
-
                 if ($value instanceof IteratorArgument) {
                     if (!$values = $value->getValues()) {
                         return 'new RewindableGenerator(fn () => new \EmptyIterator(), 0)';
@@ -2009,9 +1968,6 @@ class PhpDumper extends Dumper
                     $serviceMap = '';
                     $serviceTypes = '';
                     foreach ($value->getValues() as $k => $v) {
-                        if ($v instanceof LazyProxyArgument) {
-                            $v = $v->getValues()[2] ?? $v;
-                        }
                         if (!$v instanceof Reference) {
                             $serviceMap .= \sprintf("\n            %s => [%s],", $this->export($k), $this->dumpValue($v));
                             $serviceTypes .= \sprintf("\n            %s => '?',", $this->export($k));
@@ -2057,13 +2013,7 @@ class PhpDumper extends Dumper
                 throw new RuntimeException('Cannot dump definitions which have a configurator.');
             }
 
-            $code = $this->addNewInstance($value);
-
-            if ($methodsCode = $this->getResetMethodsCode($value)) {
-                return \sprintf('$container->trackForReset(%s, [%s])', $code, $methodsCode);
-            }
-
-            return $code;
+            return $this->addNewInstance($value);
         } elseif ($value instanceof Variable) {
             return '$'.$value;
         } elseif ($value instanceof Reference) {
@@ -2156,7 +2106,7 @@ class PhpDumper extends Dumper
                 if (!$definition->isShared()) {
                     return $code;
                 }
-            } elseif ($this->isTrivialInstance($definition) && ($definition->isShared() || !$definition->hasTag('container.tracked_for_reset'))) {
+            } elseif ($this->isTrivialInstance($definition)) {
                 if ($definition->hasErrors() && $e = $definition->getErrors()) {
                     return \sprintf('throw new RuntimeException(%s)', $this->export(reset($e)));
                 }
