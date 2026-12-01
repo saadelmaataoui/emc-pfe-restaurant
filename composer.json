@@ -1,0 +1,13 @@
+{
+    "require": {
+        "doctrine/orm": "^3.8",
+        "doctrine/doctrine-bundle": "^3.4",
+        "doctrine/doctrine-migrations-bundle": "^4.0"
+    },
+    "require-dev": {
+        "symfony/maker-bundle": "^1.68",
+        "doctrine/doctrine-fixtures-bundle": "^4.3",
+        "phpunit/phpunit": "^13.4",
+        "symfony/test-pack": "^1.2"
+    }
+}
