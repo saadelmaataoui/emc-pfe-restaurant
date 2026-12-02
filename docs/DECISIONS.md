@@ -22,3 +22,10 @@
 
 5. **Que faire quand l'information allergène est absente ou incohérente ?**
     - **Décision :** Utiliser un statut à trois états sur le plat (`VERIFIED`, `PARTIAL`, `UNKNOWN`), afficher un avertissement visible invitant à demander confirmation à l'équipe lorsque les données sont incomplètes, et permettre au gérant de saisir ou corriger manuellement les allergènes.
+
+## Journal — Slice 1B (2026-12-02)
+
+- **Prix d'achat en centimes entiers par unité de base :** `Ingredient.purchasePriceCents` reste un `int` (centimes par g/ml/pièce) ; les prix des denrées bon marché (< 10 MAD/kg) sont arrondis au centime le plus proche dans les fixtures. L'erreur induite sur le coût d'une portion reste de l'ordre de quelques centimes, négligeable pour l'affichage des marges. Réévaluable en Slice 2 (centimes par kg/L) si le calcul des coûts l'exige.
+- **Cycle de vie des commandes (`OrderStatus`) :** `OPEN` → `SENT_KITCHEN` → `PARTIALLY_SERVED` → `SERVED` → `PAID`, avec `CANCELLED` terminal depuis tout statut non payé. `closedAt` n'est renseigné qu'à la clôture (`PAID`, voire `CANCELLED`).
+- **Migration initiale hors-ligne :** aucun serveur MySQL n'étant accessible depuis le sandbox (Docker bloqué, sockets Unix interdits), la migration `Version20261202070000` reprend verbatim le SQL produit par `doctrine:schema:create --dump-sql` sur plateforme MySQL80 (`serverVersion=8.0`). À exécuter sur un vrai MySQL 8 via `doctrine:migrations:migrate` dès que possible.
+- **Fixtures et codes-barres :** un seul code-barres est revendiqué réel et vérifié sur Open Food Facts (`3017620422003`, Nutella) ; les 12 autres sont des EAN-13 valides générés (préfixe Maroc 611) et explicitement non vérifiés — la Slice 4 les classera `UNKNOWN` via le repli prévu.

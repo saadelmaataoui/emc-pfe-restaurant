@@ -58,10 +58,15 @@ class Dish
     #[ORM\OneToMany(mappedBy: 'dish', targetEntity: DishPreparation::class, cascade: ['persist', 'remove'], orphanRemoval: true)]
     private Collection $dishPreparations;
 
+    /** @var Collection<int, OrderItem> */
+    #[ORM\OneToMany(mappedBy: 'dish', targetEntity: OrderItem::class)]
+    private Collection $orderItems;
+
     public function __construct()
     {
         $this->recipeItems = new ArrayCollection();
         $this->dishPreparations = new ArrayCollection();
+        $this->orderItems = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -227,5 +232,11 @@ class Dish
         }
 
         return $this;
+    }
+
+    /** @return Collection<int, OrderItem> */
+    public function getOrderItems(): Collection
+    {
+        return $this->orderItems;
     }
 }

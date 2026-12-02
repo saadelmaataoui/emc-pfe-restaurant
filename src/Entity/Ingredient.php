@@ -57,10 +57,15 @@ class Ingredient
     #[ORM\OneToMany(mappedBy: 'ingredient', targetEntity: PreparationItem::class)]
     private Collection $preparationItems;
 
+    /** @var Collection<int, InventoryLine> */
+    #[ORM\OneToMany(mappedBy: 'ingredient', targetEntity: InventoryLine::class)]
+    private Collection $inventoryLines;
+
     public function __construct()
     {
         $this->recipeItems = new ArrayCollection();
         $this->preparationItems = new ArrayCollection();
+        $this->inventoryLines = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -193,5 +198,11 @@ class Ingredient
     public function getPreparationItems(): Collection
     {
         return $this->preparationItems;
+    }
+
+    /** @return Collection<int, InventoryLine> */
+    public function getInventoryLines(): Collection
+    {
+        return $this->inventoryLines;
     }
 }
