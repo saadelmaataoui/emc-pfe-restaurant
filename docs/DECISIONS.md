@@ -36,3 +36,11 @@
 - **Verrouillage pessimiste :** les ingrédients sont verrouillés (`PESSIMISTIC_WRITE`, triés par id) avant tout contrôle/écriture dans la transaction de service, afin d'éviter les surréservations lors de services concurrents.
 - **Échec de décrément :** `wrapInTransaction` annule (savepoint) puis ferme l'EntityManager ; les appelants (Slice 3) ne doivent pas réutiliser l'EM après avoir attrapé `InsufficientStockException`.
 - **Tests d'intégration :** base `resto_test` dédiée (recréée + fixtures en `setUpBeforeClass`, rollback par test) ; la base `resto` de démo n'est jamais touchée par la suite (vérifié : 33 commandes, 0 mouvements après le run).
+
+## Journal — Slice 3 (2026-12-02)
+
+- **Rôles et hiérarchie :** `ROLE_MANAGER` hérite `ROLE_SERVER` et `ROLE_KITCHEN` ; contrôle d'accès par préfixe de route (`/service`, `/kitchen`, `/manager`) doublé de `#[IsGranted]` sur les contrôleurs. Pas de voters objet à ce stade (tout serveur gère les commandes ouvertes) — chantier identifié.
+- **Sans Form/CSRF/Validator :** formulaires HTML manuels + validation explicite dans les contrôleurs, pour tenir le délai sans ajouter de dépendances. Le login n'a donc pas de jeton CSRF ni de limitation de tentatives : à durcir (Slice 5 / semaine suivante).
+- **Coûts et marges en direct :** `CostCalculator` valorise les plats/menus aux prix d'achat courants (tableau de bord + snapshots à la commande) ; l'historique servi reste figé (cf. réponse Q1).
+- **Disponibilité réactive :** chaque mutation de stock (service, achat, perte, inventaire) rafraîchit les plats impactés, pour que la carte et la prise de commande reflètent immédiatement les ruptures.
+- **Zéro build front :** Twig + CSS maison + JS vanilla (recherche carte, auto-refresh cuisine), aucun pipeline d'assets — démo fiable sans `npm`.

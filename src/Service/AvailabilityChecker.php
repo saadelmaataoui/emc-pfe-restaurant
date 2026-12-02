@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Entity\Dish;
+use App\Entity\Ingredient;
+use Doctrine\ORM\EntityManagerInterface;
 
 final class AvailabilityChecker
 {
-    public function __construct(private RecipeExploder $exploder)
-    {
+    public function __construct(
+        private RecipeExploder $exploder,
+        private EntityManagerInterface $em,
+    ) {
     }
 
     /**
@@ -47,5 +51,26 @@ final class AvailabilityChecker
         $dish->setIsAvailable($available);
 
         return $available;
+    }
+
+    /**
+     * Refreshes every dish using the given ingredient (directly or via a
+     * base preparation). Returns the number of dishes refreshed.
+     */
+    public function refreshDishesUsing(Ingredient $ingredient): int
+    {
+        $dishes = $this->em->createQuery(
+            'SELECT DISTINCT d FROM App\Entity\Dish d
+             LEFT JOIN d.recipeItems ri LEFT JOIN d.dishPreparations dp
+             LEFT JOIN dp.preparation p LEFT JOIN p.items pi
+             WHERE ri.ingredient = :ing OR pi.ingredient = :ing'
+        )->setParameter('ing', $ingredient)->getResult();
+
+        foreach ($dishes as $dish) {
+            $this->updateDishAvailability($dish);
+        }
+        $this->em->flush();
+
+        return \count($dishes);
     }
 }
