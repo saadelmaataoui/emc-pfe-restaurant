@@ -2,10 +2,12 @@
 #
 # Port mapping (deliberate, documented):
 #   - web  8080 -> 80   : the application (open http://localhost:8080/menu)
-#   - db   3307 -> 3306 : MySQL 8. Host port 3306 is AVOIDED on purpose because
-#     developer machines (and this project's host) often already run a local
-#     MariaDB/MySQL on 3306. Inside the Compose network the app uses host `db`.
-#     Native (non-Docker) runs use 127.0.0.1:3307 — same value everywhere.
+#   - db   ${DB_PORT:-3308} -> 3306 : MySQL 8. Default host port is 3308 (NOT
+#     3307) on purpose: 3307 is reserved for the standalone `emc-mysql8`
+#     container used by the native dev workflow, and 3306 often already runs
+#     a local MariaDB/MySQL. Override with DB_PORT=... if needed.
+#     Inside the Compose network the app uses host `db` (port mapping only
+#     matters for tools connecting from the host).
 #
 # Secrets: all credentials are ${VAR:-dev-default}. Defaults are LOCAL DEV
 # values only (documented in INSTALL.md); override them for any real deploy.
@@ -36,7 +38,7 @@ services:
     image: mysql:8.0
     command: --default-authentication-plugin=mysql_native_password
     ports:
-      - "3307:3306"
+      - "${DB_PORT:-3308}:3306"
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootsecret}
       MYSQL_DATABASE: resto

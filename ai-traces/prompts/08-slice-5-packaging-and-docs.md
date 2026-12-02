@@ -68,7 +68,86 @@ hygiene + full validation battery (lint, 27/27 phpunit, mapping OK).
   `3307:3306` + `8080:80` confirmed programmatically.
 - `docker/entrypoint.sh` — `sh -n` clean.
 
-## 6. Known unverified item (stated, not hidden)
+## 6. Follow-up fix — stale `compose.override.yaml` (same day)
+
+Symptom on host: `docker compose up -d --build` failed with
+`service "database" has neither an image nor a build context specified`.
+Root cause: a leftover `compose.override.yaml` from the Symfony Flex postgres
+recipe (7 lines, declaring only `services.database.ports: ["5432"]`) was
+auto-merged by Compose with the Slice 5 `compose.yaml`, materializing a
+`database` service with neither image nor build. It was NOT the Slice 5 file
+(services `app`/`web`/`db`, MySQL 8 already correct) that was at fault.
+Fix: deleted the stale override (it contributed nothing but the postgres port
+mapping); deliberately did NOT add `image: mysql:8.0` to a `database` service,
+which would have created a duplicate second database container next to `db`.
+Verified with `docker compose config` (works offline, no daemon needed):
+exit 0, services `app` (build `.`), `db` (`mysql:8.0`, healthcheck, env),
+`web` (nginx, 8080). Reproduced the exact reported error before the fix with
+the same command.
+
+## 7. Follow-up fix — `docker-php-ext-install` race (same day)
+
+Symptom on host: image build failed with
+`cp: cannot stat 'modules/*': No such file or directory`, caused by the
+parallel `docker-php-ext-install -j"$(nproc)" pdo_mysql intl opcache zip
+mbstring` step racing the module install.
+Fix in `Dockerfile`: system deps first (single `apt-get` RUN), then strictly
+sequential steps — `docker-php-ext-install pdo_mysql`, `intl`, `zip`, and
+`docker-php-ext-enable opcache` (opcache ships with PHP: enable, don't
+compile) — then apt-lists cleanup. `mbstring` compilation dropped deliberately:
+`symfony/polyfill-mbstring` is in `vendor/` and covers it.
+Verification from this sandbox: `docker build` / `docker compose up --build`
+remain un-runnable here (daemon socket blocked → `permission denied`,
+verbatim output captured); statically verified instead — all build inputs
+present (`composer.json`/`composer.lock`, `docker/entrypoint.sh`),
+`docker compose config` still exit 0, 9 sequential RUN steps. Host must run
+`docker compose up -d --build` to confirm the green build before 22:00.
+
+## 8. Follow-up fix — `docker-php-ext-enable opcache` removed (same day)
+
+Symptom on host: `RUN docker-php-ext-enable opcache` failed with
+`error: 'opcache' does not exist`. Cause: opcache is already compiled into the
+`php:8.5-fpm-bookworm` base image, so there is nothing to enable — the step was
+deleted (comment in `Dockerfile` records why). Remaining extension steps stay
+strictly sequential: `pdo_mysql`, `intl`, `zip`.
+Verification from this sandbox: `docker compose up -d --build` still blocked
+here (daemon socket → `permission denied`, verbatim); `docker compose config`
+exit 0. Host must run the build to confirm green before 22:00.
+
+## 9. Follow-up fix — host port 3307 conflict (same day)
+
+Symptom on host: `docker compose up -d` failed with
+`Bind for 0.0.0.0:3307 failed: port is already allocated` for
+`emc-pfe-restaurant-db-1`, because the standalone `emc-mysql8` dev container
+already occupies host port 3307 (`docker ps -a` unverifiable from this
+sandbox — daemon blocked — but consistent with the dev setup used all day).
+Fix in `compose.yaml`: host port is now configurable,
+`"${DB_PORT:-3308}:3306"` (default **3308**, documented in the file header);
+3307 stays reserved for the standalone native workflow, 3306 untouched
+(local MariaDB). The containerized app always uses internal `db:3306`, so the
+host port only affects external tools. `INSTALL.md` (§1, §2 note, new
+troubleshooting row) and `README.md` (stack table) updated to describe both
+workflows + the `DB_PORT` override and the `docker stop emc-mysql8` alternative.
+Verification: `docker compose up -d` / `ps` blocked here (daemon socket);
+`docker compose config` exit 0 with rendered `published: "3308"` (+ 8080)
+proves the mapping. Host must run `docker compose up -d` to confirm.
+
+## 10. Follow-up fix — entrypoint hung on `doctrine:query:sql` (same day)
+
+Symptom on host: `app` never started `php-fpm`, `web` returned 502.
+Root cause: `docker/entrypoint.sh` readiness loop called
+`php bin/console doctrine:query:sql "SELECT 1"`, a command that does not exist
+in DoctrineBundle — proven here via `bin/console list --raw`, which shows
+`dbal:run-sql` and no `doctrine:query:sql`. The `until` loop therefore never
+exited. Fix: loop now uses the real `dbal:run-sql "SELECT 1"` (same command
+already used by the fixtures-emptiness check and all day in tunnel sessions).
+Verified from sandbox: `sh -n` clean; command-existence proof above; `docker
+compose restart app` and HTTP checks remain host-only (daemon blocked; note a
+curl 502 from inside the sandbox is the egress proxy's answer, not the app's —
+meaningless). Host: `docker compose up -d --build`, then expect 200/302 on
+`http://localhost:8080/` and `/menu`.
+
+## 11. Known unverified item (stated, not hidden)
 
 The Docker image was NOT build-tested: this sandbox cannot reach the Docker
 daemon (socket blocked, escalation disabled). `Dockerfile`/`compose.yaml`/

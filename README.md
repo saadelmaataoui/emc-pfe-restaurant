@@ -11,7 +11,7 @@ allergènes (Open Food Facts). Deadline : 2 décembre 2026, 22h00 (heure du Maro
 | Couche | Choix |
 |---|---|
 | Langage / framework | PHP 8.5 · Symfony 7.4 |
-| Base de données | MySQL 8 (port hôte **3307**, conteneur 3306) |
+| Base de données | MySQL 8 (hôte **3308** en Compose via `DB_PORT`, **3307** en standalone natif ; conteneur 3306) |
 | ORM / migrations | Doctrine ORM 3 · MigrationsBundle · FixturesBundle |
 | Front | Twig + CSS maison + JS vanilla (aucun build, aucun `npm`) |
 | Tests | PHPUnit 13 (27 tests, 108 assertions) |

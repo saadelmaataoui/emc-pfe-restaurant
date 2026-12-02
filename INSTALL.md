@@ -6,9 +6,10 @@
   Aucun PHP/MySQL local requis.
 - **Option native** : PHP 8.2+ avec extensions `pdo_mysql`, `intl`, `mbstring`,
   `zip`, `opcache` · Composer 2 · un MySQL 8 accessible.
-- Ports hôtes utilisés : **8080** (application) et **3307** (MySQL).
-  Le port 3306 est volontairement évité : il héberge souvent déjà
-  un MySQL/MariaDB local.
+- Ports hôtes utilisés : **8080** (application) et MySQL sur **3308** (service
+  `db` du Compose, configurable via `DB_PORT`) ou **3307** (conteneur standalone
+  `emc-mysql8` du workflow natif, §3). Le port 3306 est volontairement évité :
+  il héberge souvent déjà un MySQL/MariaDB local.
 
 ## 2. Lancement avec Docker (recommandé)
 
@@ -28,6 +29,15 @@ Ouvrez ensuite :
 
 - Carte publique : http://localhost:8080/menu
 - Connexion équipe : http://localhost:8080/login
+
+Note ports : le MySQL du Compose écoute sur `127.0.0.1:3308` (modifiable via
+`DB_PORT=...`), ce qui évite tout conflit avec un `emc-mysql8` standalone
+éventuellement déjà présent sur `3307` (workflow natif, §3) ou un MySQL local
+sur `3306`. L'application conteneurisée joint toujours la base via l'hôte
+interne `db:3306` ; le port hôte ne sert qu'aux outils externes
+(`mysql -h127.0.0.1 -P3308 -uresto -p`). Alternative : arrêtez le conteneur
+standalone (`docker stop emc-mysql8`) et forcez `DB_PORT=3307` pour retrouver
+un port unique.
 
 Comptes de démonstration (mot de passe `demo1234`) :
 
@@ -107,6 +117,7 @@ find src tests -name '*.php' -exec php -l {} \;     # syntaxe PHP
 
 | Symptôme | Cause probable / remède |
 |---|---|
+| `Bind for 0.0.0.0:3307 failed: port is already allocated` | Un `emc-mysql8` standalone occupe 3307 : le Compose utilise 3308 par défaut depuis ce correctif — mettez à jour le dépôt et relancez. Besoins spécifiques : `DB_PORT=3309 docker compose up -d`. |
 | `SQLSTATE[HY000] [1045] Access denied for 'resto'` | Mot de passe `DATABASE_URL` ≠ mot de passe réel du serveur. Alignez `.env.local` (natif) ou `MYSQL_PASSWORD` (compose), ou recréez le conteneur avec les bons identifiants. |
 | `SQLSTATE[HY000] [2002] Connection refused` | MySQL pas encore prêt (attendez le healthcheck) ou mauvais port : ici **3307** côté hôte, `db:3306` dans le réseau Compose. |
 | Port 8080 occupé | Changez le mapping `web` (`"8081:80"`) dans `compose.yaml`. |
