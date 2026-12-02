@@ -1,0 +1,40 @@
+{% extends 'base.html.twig' %}
+{% block title %}Inventaire #{{ inventory.id }}{% endblock %}
+{% block body %}
+<h1>Inventaire #{{ inventory.id }} <span class="badge {{ inventory.status.value == 'validated' ? 'ok' : 'warn' }}">{{ inventory.status.value }}</span></h1>
+<p>Ouvert le {{ inventory.createdAt|date('d/m/Y H:i') }} par {{ inventory.createdBy.displayName }}{% if inventory.note %} — {{ inventory.note }}{% endif %}</p>
+{% if inventory.status.value == 'draft' %}
+<form method="post" action="{{ path('app_manager_inventory_count', {id: inventory.id}) }}">
+<table>
+    <tr><th>Ingrédient</th><th>Théorique</th><th>Compté</th></tr>
+    {% for line in inventory.lines %}
+        <tr>
+            <td>{{ line.ingredient.name }} <small>({{ line.ingredient.baseUnit.value }})</small></td>
+            <td>{{ line.theoreticalQty }}</td>
+            <td><input type="text" name="counted[{{ line.id }}]" value="{{ line.countedQty ?? '' }}" placeholder="0.000" style="max-width:120px"></td>
+        </tr>
+    {% endfor %}
+</table>
+<p style="display:flex;gap:.5rem">
+    <button class="btn" type="submit">Enregistrer les comptages</button>
+</form>
+<form method="post" action="{{ path('app_manager_inventory_validate', {id: inventory.id}) }}" onsubmit="return confirm('Valider ? Les stocks seront ajustés et l’inventaire figé.')">
+    <button class="btn green" type="submit">Valider l’inventaire</button>
+</form>
+</p>
+{% else %}
+<table>
+    <tr><th>Ingrédient</th><th>Théorique</th><th>Compté</th><th>Écart</th><th>Valo.</th></tr>
+    {% for line in inventory.lines %}
+        <tr class="{{ line.variance != 0 ? 'low' : '' }}">
+            <td>{{ line.ingredient.name }}</td>
+            <td>{{ line.theoreticalQty }}</td>
+            <td>{{ line.countedQty }}</td>
+            <td><strong>{{ line.variance }}</strong></td>
+            <td>{{ ((line.variance * line.unitCostCents) / 100)|number_format(2) }} MAD</td>
+        </tr>
+    {% endfor %}
+</table>
+{% endif %}
+<p><a class="btn ghost" href="{{ path('app_manager_inventory') }}">Retour</a></p>
+{% endblock %}

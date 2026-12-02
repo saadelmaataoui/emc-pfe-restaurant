@@ -1,0 +1,54 @@
+{% extends 'base.html.twig' %}
+{% block title %}La carte{% endblock %}
+{% block body %}
+<h1>Notre carte</h1>
+<input class="search" id="dishFilter" type="search" placeholder="Rechercher un plat…">
+{% for category in categories %}
+    <h2>{{ category.name }}</h2>
+    <div class="cards">
+        {% for dish in category.dishes|filter(d => d.isActive) %}
+            <article class="card" data-name="{{ dish.name|lower }}">
+                <h3>{{ dish.name }}</h3>
+                <p><small>{{ dish.description }}</small></p>
+                <p class="price">{{ (dish.priceSellCents / 100)|number_format(2) }} MAD</p>
+                <p>
+                    {% if dish.isAvailable %}<span class="badge ok">Disponible</span>
+                    {% else %}<span class="badge ko">Épuisé</span>{% endif %}
+                    {% if dish.allergenStatus.value == 'verified' and dish.allergensCache %}
+                        <span class="badge info" title="{{ dish.allergensCache|join(', ') }}">Allergènes : {{ dish.allergensCache|join(', ')|slice(0, 40) }}</span>
+                    {% else %}
+                        <span class="badge warn">Allergènes non vérifiés — demandez-nous</span>
+                    {% endif %}
+                </p>
+            </article>
+        {% else %}
+            <p><small>Aucun plat pour le moment.</small></p>
+        {% endfor %}
+    </div>
+{% endfor %}
+<h2>Nos formules</h2>
+<div class="cards">
+    {% for formula in formulas %}
+        <article class="card">
+            <h3>{{ formula.menu.name }}</h3>
+            <p><small>{{ formula.menu.description }}</small></p>
+            <p class="price">{{ (formula.menu.priceCents / 100)|number_format(2) }} MAD</p>
+            {% for course in courses %}
+                {% if formula.slots[course.value] is defined %}
+                    <p><strong>{{ course.value|capitalize }}</strong> :
+                        {{ formula.slots[course.value]|map(d => d.name)|join(' · ') }}</p>
+                {% endif %}
+            {% endfor %}
+        </article>
+    {% endfor %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('dishFilter').addEventListener('input', e => {
+    const q = e.target.value.toLowerCase();
+    document.querySelectorAll('.card[data-name]').forEach(c =>
+        c.style.display = c.dataset.name.includes(q) ? '' : 'none');
+});
+</script>
+{% endblock %}

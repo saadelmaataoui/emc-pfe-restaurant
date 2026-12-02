@@ -1,0 +1,16 @@
+{% extends 'base.html.twig' %}
+{% block title %}Connexion{% endblock %}
+{% block body %}
+<h1>Connexion équipe</h1>
+{% if error %}<p class="flash flash-error">Identifiants invalides.</p>{% endif %}
+<form class="stack" method="post" action="{{ path('app_login') }}">
+    <label> Email
+        <input type="email" name="_username" value="{{ last_username }}" required autofocus autocomplete="username">
+    </label>
+    <label> Mot de passe
+        <input type="password" name="_password" required autocomplete="current-password">
+    </label>
+    <div><button class="btn" type="submit">Se connecter</button></div>
+</form>
+<p><small>Comptes démo : manager@resto.ma · cuisine@resto.ma · serveur@resto.ma (voir INSTALL.md).</small></p>
+{% endblock %}

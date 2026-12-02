@@ -1,0 +1,23 @@
+{% extends 'base.html.twig' %}
+{% block title %}Inventaires{% endblock %}
+{% block body %}
+<h1>Inventaires physiques</h1>
+<form method="post" action="{{ path('app_manager_inventory_new') }}" style="display:flex;gap:.5rem;margin-bottom:1rem">
+    <input type="text" name="note" placeholder="Note (optionnel)" style="flex:1">
+    <button class="btn" type="submit">+ Ouvrir un inventaire</button>
+</form>
+<table>
+    <tr><th>#</th><th>Statut</th><th>Ouvert le</th><th>Par</th><th>Validé le</th><th></th></tr>
+    {% for inv in inventories %}
+        <tr>
+            <td>{{ inv.id }}</td>
+            <td><span class="badge {{ inv.status.value == 'validated' ? 'ok' : 'warn' }}">{{ inv.status.value }}</span></td>
+            <td>{{ inv.createdAt|date('d/m/Y H:i') }}</td>
+            <td>{{ inv.createdBy.displayName }}</td>
+            <td>{{ inv.validatedAt ? inv.validatedAt|date('d/m/Y H:i') : '—' }}</td>
+            <td><a class="btn small" href="{{ path('app_manager_inventory_show', {id: inv.id}) }}">Ouvrir</a></td>
+        </tr>
+    {% else %}<tr><td colspan="6">Aucun inventaire.</td></tr>{% endfor %}
+</table>
+<p><a class="btn ghost" href="{{ path('app_manager_dashboard') }}">Retour</a></p>
+{% endblock %}

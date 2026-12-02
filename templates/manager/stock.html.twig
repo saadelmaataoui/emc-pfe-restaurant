@@ -1,0 +1,20 @@
+{% extends 'base.html.twig' %}
+{% block title %}Stocks{% endblock %}
+{% block body %}
+<h1>Stocks <a class="btn" href="{{ path('app_manager_purchase') }}">+ Achat</a> <a class="btn" href="{{ path('app_manager_loss') }}">+ Perte</a></h1>
+<table>
+    <tr><th>Ingrédient</th><th>Stock</th><th>Seuil</th><th>Prix/base</th><th>Code-barres</th><th>OFF</th><th>Fournisseur</th></tr>
+    {% for ing in ingredients %}
+        <tr class="{{ ing.isLowStock ? 'low' : '' }}">
+            <td>{{ ing.name }}{% if ing.isLowStock %} <span class="badge ko">bas</span>{% endif %}</td>
+            <td>{{ ing.stockQty }} {{ ing.baseUnit.value }}</td>
+            <td>{{ ing.alertThreshold }}</td>
+            <td>{{ (ing.purchasePriceCents / 100)|number_format(2) }} MAD</td>
+            <td><small>{{ ing.barcode ?? '—' }}</small></td>
+            <td>{% if ing.offSyncedAt %}<span class="badge ok" title="{{ (ing.offAllergens ?? [])|join(', ') }}">✓ {{ ing.offSyncedAt|date('d/m H:i') }}</span>{% else %}<span class="badge">—</span>{% endif %}</td>
+            <td>{{ ing.supplier ? ing.supplier.name : '—' }}</td>
+        </tr>
+    {% endfor %}
+</table>
+<p><a class="btn ghost" href="{{ path('app_manager_dashboard') }}">Retour</a></p>
+{% endblock %}

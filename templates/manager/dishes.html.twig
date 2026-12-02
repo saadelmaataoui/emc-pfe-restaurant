@@ -1,0 +1,24 @@
+{% extends 'base.html.twig' %}
+{% block title %}Plats{% endblock %}
+{% block body %}
+<h1>Gestion des plats</h1>
+<form method="post" action="{{ path('app_manager_sync_allergens') }}" style="margin-bottom:1rem">
+    <button class="btn" type="submit">↻ Synchroniser les allergènes (Open Food Facts)</button>
+</form>
+<table>
+    <tr><th>Plat</th><th>Prix</th><th>Coût</th><th>Marge</th><th>Actif</th><th>Dispo</th><th>Allergènes</th><th></th></tr>
+    {% for row in rows %}
+        <tr>
+            <td>{{ row.dish.name }}</td>
+            <td>{{ (row.dish.priceSellCents / 100)|number_format(2) }}</td>
+            <td>{{ (row.cost / 100)|number_format(2) }}</td>
+            <td>{{ (row.margin / 100)|number_format(2) }}</td>
+            <td>{% if row.dish.isActive %}<span class="badge ok">oui</span>{% else %}<span class="badge ko">non</span>{% endif %}</td>
+            <td>{% if row.dish.isAvailable %}<span class="badge ok">oui</span>{% else %}<span class="badge ko">non</span>{% endif %}</td>
+            <td><span class="badge {{ row.dish.allergenStatus.value == 'verified' ? 'ok' : (row.dish.allergenStatus.value == 'partial' ? 'warn' : 'ko') }}">{{ row.dish.allergenStatus.value }}</span>{% if row.dish.allergensCache %} <small>{{ row.dish.allergensCache|join(', ') }}</small>{% endif %}</td>
+            <td><form method="post" action="{{ path('app_manager_dish_toggle', {id: row.dish.id}) }}"><button class="btn small ghost">On/Off</button></form></td>
+        </tr>
+    {% endfor %}
+</table>
+<p><a class="btn ghost" href="{{ path('app_manager_dashboard') }}">Retour</a></p>
+{% endblock %}

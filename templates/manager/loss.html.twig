@@ -1,0 +1,21 @@
+{% extends 'base.html.twig' %}
+{% block title %}Enregistrer une perte{% endblock %}
+{% block body %}
+<h1>Enregistrer une perte</h1>
+<form class="stack" method="post">
+    <label>Ingrédient
+        <select name="ingredient" required>
+            {% for ing in ingredients %}<option value="{{ ing.id }}">{{ ing.name }} — {{ ing.stockQty }} {{ ing.baseUnit.value }}</option>{% endfor %}
+        </select>
+    </label>
+    <label>Quantité perdue <input type="text" name="qty" required placeholder="ex. 0,5"></label>
+    <label>Unité
+        <select name="unit">{% for u in units %}<option value="{{ u.value }}">{{ u.value }}</option>{% endfor %}</select>
+    </label>
+    <label>Type
+        <select name="type">{% for t in types %}<option value="{{ t.value }}">{{ t.value }}</option>{% endfor %}</select>
+    </label>
+    <label>Motif (obligatoire) <input type="text" name="reason" required placeholder="ex. DLC dépassée"></label>
+    <div><button class="btn red" type="submit">Enregistrer la perte</button> <a class="btn ghost" href="{{ path('app_manager_stock') }}">Retour</a></div>
+</form>
+{% endblock %}

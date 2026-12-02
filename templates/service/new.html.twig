@@ -1,0 +1,40 @@
+{% extends 'base.html.twig' %}
+{% block title %}Nouvelle commande{% endblock %}
+{% block body %}
+<h1>Nouvelle commande</h1>
+<form method="post" action="{{ path('app_service_new') }}">
+    <p><label>Table <input type="number" name="table" min="1" max="60" required style="max-width:120px"></label></p>
+    <h2>Plats</h2>
+    <table>
+        <tr><th>Plat</th><th>Prix</th><th>Dispo</th><th>Qté</th></tr>
+        {% for dish in dishes %}
+            <tr>
+                <td>{{ dish.name }}</td>
+                <td>{{ (dish.priceSellCents / 100)|number_format(2) }} MAD</td>
+                <td>{% if dish.isAvailable %}<span class="badge ok">OK</span>{% else %}<span class="badge ko">Épuisé</span>{% endif %}</td>
+                <td><input type="number" name="dish[{{ dish.id }}]" min="0" max="20" value="0" style="max-width:80px" {% if not dish.isAvailable %}disabled{% endif %}></td>
+            </tr>
+        {% endfor %}
+    </table>
+    <h2>Formules</h2>
+    {% for menu in menus %}
+        <div class="card">
+            <h3>{{ menu.name }} — {{ (menu.priceCents / 100)|number_format(2) }} MAD</h3>
+            <p><label>Qté <input type="number" name="menu[{{ menu.id }}][qty]" min="0" max="20" value="0" style="max-width:80px"></label></p>
+            {% for course in courses %}
+                {% if slots[menu.id][course.value] is defined %}
+                    <p><label>{{ course.value|capitalize }}
+                        <select name="menu[{{ menu.id }}][choice][{{ course.value }}]">
+                            {% for dish in slots[menu.id][course.value] %}
+                                <option value="{{ dish.id }}" {% if not dish.isAvailable %}disabled{% endif %}>{{ dish.name }}{% if not dish.isAvailable %} (épuisé){% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </label></p>
+                {% endif %}
+            {% endfor %}
+        </div>
+    {% endfor %}
+    <p><button class="btn" type="submit">Créer la commande</button>
+    <a class="btn ghost" href="{{ path('app_service_index') }}">Retour</a></p>
+</form>
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends 'base.html.twig' %}
+{% block title %}Menus{% endblock %}
+{% block body %}
+<h1>Gestion des formules</h1>
+{% for menu in menus %}
+    <div class="card">
+        <h3>{{ menu.name }} — {{ (menu.priceCents / 100)|number_format(2) }} MAD
+            {% if menu.isActive %}<span class="badge ok">actif</span>{% else %}<span class="badge ko">inactif</span>{% endif %}</h3>
+        <p><small>{{ menu.description }}</small></p>
+        <ul>
+            {% for component in menu.components %}
+                <li><strong>{{ component.course.value }}</strong> : {{ component.dish.name }}</li>
+            {% endfor %}
+        </ul>
+        <form method="post" action="{{ path('app_manager_menu_toggle', {id: menu.id}) }}"><button class="btn small ghost">On/Off</button></form>
+    </div>
+{% endfor %}
+<p><a class="btn ghost" href="{{ path('app_manager_dashboard') }}">Retour</a></p>
+{% endblock %}

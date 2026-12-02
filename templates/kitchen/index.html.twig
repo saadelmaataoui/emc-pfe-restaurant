@@ -1,0 +1,35 @@
+{% extends 'base.html.twig' %}
+{% block title %}Cuisine{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="20">{% endblock %}
+{% block body %}
+<h1>Écran cuisine</h1>
+<div class="kds">
+    <div class="col">
+        <h2>🔔 À faire ({{ pending|length }})</h2>
+        {% for item in pending %}{{ _self.ticket(item, now, 'todo') }}{% endfor %}
+    </div>
+    <div class="col">
+        <h2>🍳 En préparation ({{ preparation|length }})</h2>
+        {% for item in preparation %}{{ _self.ticket(item, now, 'prep') }}{% endfor %}
+    </div>
+    <div class="col">
+        <h2>✅ Servis</h2>
+        {% for item in served %}{{ _self.ticket(item, now, 'done') }}{% endfor %}
+    </div>
+</div>
+{% endblock %}
+{% macro ticket(item, now, kind) %}
+    {% set mins = ((now.getTimestamp() - item.orderRef.createdAt.getTimestamp()) / 60)|round %}
+    <div class="ticket {{ kind }}">
+        <strong>{{ item.dish.name }} ×{{ item.qty }}</strong><br>
+        <span class="meta">Table {{ item.orderRef.tableNumber }} · {{ item.orderRef.number }} · il y a {{ mins }} min</span>
+        <div style="margin-top:.4rem;display:flex;gap:.4rem">
+            {% if kind == 'todo' %}
+                <form method="post" action="{{ path('app_kitchen_start', {id: item.id}) }}"><button class="btn small">Commencer</button></form>
+            {% endif %}
+            {% if kind in ['todo', 'prep'] %}
+                <form method="post" action="{{ path('app_kitchen_serve', {id: item.id}) }}"><button class="btn small green">Servir</button></form>
+            {% endif %}
+        </div>
+    </div>
+{% endmacro %}

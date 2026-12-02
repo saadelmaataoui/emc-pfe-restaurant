@@ -1,0 +1,20 @@
+{% extends 'base.html.twig' %}
+{% block title %}Service{% endblock %}
+{% block body %}
+<h1>Service en salle <a class="btn" href="{{ path('app_service_new') }}">+ Nouvelle commande</a></h1>
+<table>
+    <tr><th>N°</th><th>Table</th><th>Statut</th><th>Créée</th><th>Lignes</th><th></th></tr>
+    {% for order in orders %}
+        <tr>
+            <td>{{ order.number }}</td>
+            <td>{{ order.tableNumber }}</td>
+            <td><span class="badge info">{{ order.status.value }}</span></td>
+            <td>{{ order.createdAt|date('d/m H:i') }}</td>
+            <td>{{ order.items|length }}</td>
+            <td><a class="btn small" href="{{ path('app_service_show', {id: order.id}) }}">Ouvrir</a></td>
+        </tr>
+    {% else %}
+        <tr><td colspan="6">Aucune commande en cours.</td></tr>
+    {% endfor %}
+</table>
+{% endblock %}

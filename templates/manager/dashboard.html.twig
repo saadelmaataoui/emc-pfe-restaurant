@@ -1,0 +1,51 @@
+{% extends 'base.html.twig' %}
+{% block title %}Tableau de bord{% endblock %}
+{% block body %}
+<h1>Tableau de bord gérant</h1>
+<p style="display:flex;gap:.5rem;flex-wrap:wrap">
+    <a class="btn" href="{{ path('app_manager_stock') }}">Stocks</a>
+    <a class="btn" href="{{ path('app_manager_purchase') }}">+ Achat</a>
+    <a class="btn" href="{{ path('app_manager_loss') }}">+ Perte</a>
+    <a class="btn" href="{{ path('app_manager_inventory') }}">Inventaires</a>
+    <a class="btn" href="{{ path('app_manager_dishes') }}">Plats</a>
+    <a class="btn" href="{{ path('app_manager_menus') }}">Menus</a>
+</p>
+<div class="grid2">
+<div>
+<h2>Marge par plat</h2>
+<table>
+    <tr><th>Plat</th><th>Prix</th><th>Coût</th><th>Marge</th><th>%</th></tr>
+    {% for row in margins %}
+        <tr>
+            <td>{{ row.dish.name }}{% if not row.dish.isAvailable %} <span class="badge ko">épuisé</span>{% endif %}</td>
+            <td>{{ (row.dish.priceSellCents / 100)|number_format(2) }}</td>
+            <td>{{ (row.cost / 100)|number_format(2) }}</td>
+            <td><strong>{{ (row.margin / 100)|number_format(2) }}</strong></td>
+            <td>{{ row.rate|number_format(1) }} %</td>
+        </tr>
+    {% endfor %}
+</table>
+</div>
+<div>
+<h2>Top ventes (plats servis)</h2>
+<table>
+    <tr><th>Plat</th><th>Portions</th></tr>
+    {% for row in top %}<tr><td>{{ row.name }}</td><td>{{ row.total }}</td></tr>{% else %}
+    <tr><td colspan="2">Aucune vente servie.</td></tr>{% endfor %}
+</table>
+<h2>Réapprovisionnement suggéré</h2>
+<table>
+    <tr><th>Ingrédient</th><th>Stock</th><th>Seuil</th></tr>
+    {% for ing in lowStock %}
+        <tr class="low"><td>{{ ing.name }}</td><td>{{ ing.stockQty }} {{ ing.baseUnit.value }}</td><td>{{ ing.alertThreshold }}</td></tr>
+    {% else %}<tr><td colspan="3">Aucune alerte. 🎉</td></tr>{% endfor %}
+</table>
+<h2>Pertes enregistrées</h2>
+<table>
+    <tr><th>Type</th><th>Nombre</th><th>Valorisation</th></tr>
+    {% for row in waste %}<tr><td>{{ row.type.value }}</td><td>{{ row.count }}</td><td>{{ (row.cents / 100)|number_format(2) }} MAD</td></tr>
+    {% else %}<tr><td colspan="3">Aucune perte.</td></tr>{% endfor %}
+</table>
+</div>
+</div>
+{% endblock %}

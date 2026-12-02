@@ -1,0 +1,18 @@
+{% extends 'base.html.twig' %}
+{% block title %}Enregistrer un achat{% endblock %}
+{% block body %}
+<h1>Enregistrer un achat</h1>
+<form class="stack" method="post">
+    <label>Ingrédient
+        <select name="ingredient" required>
+            {% for ing in ingredients %}<option value="{{ ing.id }}">{{ ing.name }} ({{ ing.baseUnit.value }})</option>{% endfor %}
+        </select>
+    </label>
+    <label>Quantité <input type="text" name="qty" required placeholder="ex. 5"></label>
+    <label>Unité
+        <select name="unit">{% for u in units %}<option value="{{ u.value }}">{{ u.value }}</option>{% endfor %}</select>
+    </label>
+    <label>Total payé (MAD) <input type="text" name="total" required placeholder="ex. 120"></label>
+    <div><button class="btn" type="submit">Enregistrer</button> <a class="btn ghost" href="{{ path('app_manager_stock') }}">Retour</a></div>
+</form>
+{% endblock %}
