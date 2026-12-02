@@ -1,23 +1,39 @@
 <!DOCTYPE html>
-<html>
-    <head>
-        <meta charset="UTF-8">
-        <title>{% block title %}Welcome!{% endblock %}</title>
-        <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22><text y=%221.2em%22 font-size=%2296%22>⚫️</text><text y=%221.3em%22 x=%220.2em%22 font-size=%2276%22 fill=%22%23fff%22>sf</text></svg>">
-        {% block stylesheets %}
-        {% endblock %}
-
-        {% block javascripts %}
-        {% endblock %}
-
-        {% set frankenphp_hot_reload = app.request.server.get('FRANKENPHP_HOT_RELOAD') %}
-        {% if frankenphp_hot_reload %}
-        <meta name="frankenphp-hot-reload:url" content="{{ frankenphp_hot_reload }}">
-        <script src="https://cdn.jsdelivr.net/npm/idiomorph"></script>
-        <script src="https://cdn.jsdelivr.net/npm/frankenphp-hot-reload/+esm" type="module"></script>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Restaurant{% endblock %} — Resto Souss</title>
+    <link rel="stylesheet" href="/style.css">
+    {% block head %}{% endblock %}
+</head>
+<body>
+<header class="topbar">
+    <a class="brand" href="{{ path('app_menu') }}">🍽️ Resto Souss</a>
+    <nav>
+        <a href="{{ path('app_menu') }}">Carte</a>
+        {% if is_granted('ROLE_SERVER') %}<a href="{{ path('app_service_index') }}">Service</a>{% endif %}
+        {% if is_granted('ROLE_KITCHEN') %}<a href="{{ path('app_kitchen_index') }}">Cuisine</a>{% endif %}
+        {% if is_granted('ROLE_MANAGER') %}<a href="{{ path('app_manager_dashboard') }}">Gérant</a>{% endif %}
+    </nav>
+    <div class="userbox">
+        {% if app.user %}
+            <span>{{ app.user.displayName }}</span>
+            <a class="btn small" href="{{ path('app_logout') }}">Sortir</a>
+        {% else %}
+            <a class="btn small" href="{{ path('app_login') }}">Entrer</a>
         {% endif %}
-    </head>
-    <body>
-        {% block body %}{% endblock %}
-    </body>
+    </div>
+</header>
+<main>
+    {% for label, messages in app.flashes %}
+        {% for message in messages %}
+            <p class="flash flash-{{ label }}">{{ message }}</p>
+        {% endfor %}
+    {% endfor %}
+    {% block body %}{% endblock %}
+</main>
+<footer><small>EMC PFE Challenge — Sujet 2 · Symfony 7.4 · Agadir</small></footer>
+{% block scripts %}{% endblock %}
+</body>
 </html>
