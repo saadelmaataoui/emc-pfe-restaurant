@@ -1,25 +1,54 @@
+# EMC PFE Challenge — Sujet 2 (Restaurant): Symfony 7.4 + PHP 8.5 + MySQL 8.
+#
+# Port mapping (deliberate, documented):
+#   - web  8080 -> 80   : the application (open http://localhost:8080/menu)
+#   - db   3307 -> 3306 : MySQL 8. Host port 3306 is AVOIDED on purpose because
+#     developer machines (and this project's host) often already run a local
+#     MariaDB/MySQL on 3306. Inside the Compose network the app uses host `db`.
+#     Native (non-Docker) runs use 127.0.0.1:3307 — same value everywhere.
+#
+# Secrets: all credentials are ${VAR:-dev-default}. Defaults are LOCAL DEV
+# values only (documented in INSTALL.md); override them for any real deploy.
 
 services:
-###> doctrine/doctrine-bundle ###
-  database:
-    image: postgres:${POSTGRES_VERSION:-16}-alpine
+  app:
+    build: .
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-app}
-      # You should definitely change the password in production
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-!ChangeMe!}
-      POSTGRES_USER: ${POSTGRES_USER:-app}
-    healthcheck:
-      test: ["CMD", "pg_isready", "-d", "${POSTGRES_DB:-app}", "-U", "${POSTGRES_USER:-app}"]
-      timeout: 5s
-      retries: 5
-      start_period: 60s
+      APP_ENV: prod
+      APP_DEBUG: "0"
+      APP_SECRET: ${APP_SECRET:-dev-secret-change-in-production}
+      DATABASE_URL: mysql://resto:${MYSQL_PASSWORD:-restosecret}@db:3306/resto?serverVersion=8.0&charset=utf8mb4
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
     volumes:
-      - database_data:/var/lib/postgresql/data:rw
-      # You may use a bind-mounted host directory instead, so that it is harder to accidentally remove the volume and lose all your data!
-      # - ./docker/db/data:/var/lib/postgresql/data:rw
-###< doctrine/doctrine-bundle ###
+      - ./public:/srv/app/public:ro
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app
+
+  db:
+    image: mysql:8.0
+    command: --default-authentication-plugin=mysql_native_password
+    ports:
+      - "3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootsecret}
+      MYSQL_DATABASE: resto
+      MYSQL_USER: resto
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-restosecret}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
 volumes:
-###> doctrine/doctrine-bundle ###
-  database_data:
-###< doctrine/doctrine-bundle ###
+  db-data:

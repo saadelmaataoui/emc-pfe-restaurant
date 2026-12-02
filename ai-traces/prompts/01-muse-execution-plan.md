@@ -9,7 +9,7 @@ SECTION 1 — Architecture & data modeling (Niveau 1)
 1.1 Bootstrap (step zero)
 The workspace already has git history, so scaffold beside it and merge rather than overwriting .git:
 
-cd /home/saad/Projects
+cd ~/Projects
 symfony new resto-tmp --webapp --version=7.4 --php=8.2
 cp -a resto-tmp/. emc-pfe-restaurant/ # keep existing .git, docs/, ai-traces/
 cd emc-pfe-restaurant
