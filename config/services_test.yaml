@@ -1,0 +1,20 @@
+# Test-only: keep domain services fetchable from the test container.
+# Unused private services would otherwise be removed at compile time.
+# NOTE: this must live in config/services_test.yaml (loaded last), NOT in
+# config/packages/test/, whose definitions config/services.yaml would override.
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    App\Service\StockDecrementer:
+        public: true
+
+    App\Service\RecipeExploder:
+        public: true
+
+    App\Service\AvailabilityChecker:
+        public: true
+
+    App\Service\UnitConverter:
+        public: true

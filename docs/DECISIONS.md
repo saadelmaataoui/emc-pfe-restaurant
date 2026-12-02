@@ -29,3 +29,10 @@
 - **Cycle de vie des commandes (`OrderStatus`) :** `OPEN` → `SENT_KITCHEN` → `PARTIALLY_SERVED` → `SERVED` → `PAID`, avec `CANCELLED` terminal depuis tout statut non payé. `closedAt` n'est renseigné qu'à la clôture (`PAID`, voire `CANCELLED`).
 - **Migration initiale hors-ligne :** aucun serveur MySQL n'étant accessible depuis le sandbox (Docker bloqué, sockets Unix interdits), la migration `Version20261202070000` reprend verbatim le SQL produit par `doctrine:schema:create --dump-sql` sur plateforme MySQL80 (`serverVersion=8.0`). À exécuter sur un vrai MySQL 8 via `doctrine:migrations:migrate` dès que possible.
 - **Fixtures et codes-barres :** un seul code-barres est revendiqué réel et vérifié sur Open Food Facts (`3017620422003`, Nutella) ; les 12 autres sont des EAN-13 valides générés (préfixe Maroc 611) et explicitement non vérifiés — la Slice 4 les classera `UNKNOWN` via le repli prévu.
+
+## Journal — Slice 2 (2026-12-02)
+
+- **Explosion des recettes partagée :** `RecipeExploder` unique utilisé par `StockDecrementer` et `AvailabilityChecker`, pour garantir que le décrément et le calcul de disponibilité appliquent exactement la même mathématique (unités de base, prorata des préparations au rendement du batch).
+- **Verrouillage pessimiste :** les ingrédients sont verrouillés (`PESSIMISTIC_WRITE`, triés par id) avant tout contrôle/écriture dans la transaction de service, afin d'éviter les surréservations lors de services concurrents.
+- **Échec de décrément :** `wrapInTransaction` annule (savepoint) puis ferme l'EntityManager ; les appelants (Slice 3) ne doivent pas réutiliser l'EM après avoir attrapé `InsufficientStockException`.
+- **Tests d'intégration :** base `resto_test` dédiée (recréée + fixtures en `setUpBeforeClass`, rollback par test) ; la base `resto` de démo n'est jamais touchée par la suite (vérifié : 33 commandes, 0 mouvements après le run).
