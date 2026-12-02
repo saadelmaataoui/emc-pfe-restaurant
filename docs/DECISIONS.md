@@ -44,3 +44,10 @@
 - **Coûts et marges en direct :** `CostCalculator` valorise les plats/menus aux prix d'achat courants (tableau de bord + snapshots à la commande) ; l'historique servi reste figé (cf. réponse Q1).
 - **Disponibilité réactive :** chaque mutation de stock (service, achat, perte, inventaire) rafraîchit les plats impactés, pour que la carte et la prise de commande reflètent immédiatement les ruptures.
 - **Zéro build front :** Twig + CSS maison + JS vanilla (recherche carte, auto-refresh cuisine), aucun pipeline d'assets — démo fiable sans `npm`.
+
+## Journal — Slice 4 (2026-12-02)
+
+- **Classification OFF mesurée, pas supposée :** produit inconnu = HTTP 404 ; `allergens_tags` vide ou absent = « non vérifié » (jamais « sans allergènes ») ; 429/503 et incidents transport = réessais (3 tentatives, `Retry-After` honoré) puis repli `error` qui conserve les dernières données connues.
+- **Tri-state par couverture « emballés » :** seuls les ingrédients à code-barres comptent pour VERIFIED/PARTIAL ; un plat sans ingrédient emballé reste UNKNOWN (défaut sûr). Les allergènes du frais (poisson, lait…) restent hors périmètre, à couvrir par une table manuelle ultérieure.
+- **Fair-use API :** throttle OFF constaté (~4 requêtes rapides puis 429) → pacing 400 ms + cache long (trouvé 7 j, manquant 1 j, erreur 5 min) ; `app:sync-allergens` est idempotent et rejouable (les succès en cache ne refrappent pas l'API).
+- **Libellés FR :** les tags OFF (`en:milk`) sont stockés traduits en français avec repli élégant pour les tags inconnus — affichage direct, pas de mapping en template.
